@@ -16,7 +16,7 @@ func busyReason(err error) Reason {
 }
 
 func TestPendingRejectsWithoutWaiting(t *testing.T) {
-	g := New(2, 4, 4, 1<<20, time.Second)
+	g := New(2, 4, 4, 1<<20, 1<<30, time.Second)
 	r1, err1 := g.TryPending()
 	r2, err2 := g.TryPending()
 	if err1 != nil || err2 != nil {
@@ -37,7 +37,7 @@ func TestPendingRejectsWithoutWaiting(t *testing.T) {
 }
 
 func TestQueueTimeoutSheds(t *testing.T) {
-	g := New(10, 1, 1, 1<<20, 50*time.Millisecond)
+	g := New(10, 1, 1, 1<<20, 1<<30, 50*time.Millisecond)
 	release, err := g.AcquireFetch(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -52,7 +52,7 @@ func TestQueueTimeoutSheds(t *testing.T) {
 }
 
 func TestBudgetReservationGrowsReleasesAndSheds(t *testing.T) {
-	g := New(10, 10, 10, 100, 50*time.Millisecond)
+	g := New(10, 10, 10, 100, 1<<30, 50*time.Millisecond)
 	ctx := context.Background()
 
 	a := g.Reserve()
@@ -77,4 +77,34 @@ func TestBudgetReservationGrowsReleasesAndSheds(t *testing.T) {
 		t.Fatalf("budget must be fully back after release: %v", err)
 	}
 	c.Release()
+}
+
+// Decoded bytes have their own budget: a full decoded budget refuses GrowDecoded
+// while source bytes remain available, and Release returns both.
+func TestDecodedBudgetIsSeparateAndReleased(t *testing.T) {
+	g := New(10, 10, 10, 1<<20, 100, 50*time.Millisecond)
+	r := g.Reserve()
+	if err := r.GrowDecoded(context.Background(), 100); err != nil {
+		t.Fatalf("first decoded grow: %v", err)
+	}
+	other := g.Reserve()
+	if err := other.GrowDecoded(context.Background(), 1); err == nil {
+		t.Fatal("decoded budget should be full")
+	}
+	if err := other.Grow(context.Background(), 1024); err != nil {
+		t.Fatalf("source budget must be unaffected: %v", err)
+	}
+	r.Release()
+	other.Release()
+	if err := other.GrowDecoded(context.Background(), 100); err != nil {
+		t.Fatalf("decoded budget not returned on Release: %v", err)
+	}
+}
+
+// A single decoded request larger than the whole budget is refused at once.
+func TestDecodedRequestLargerThanBudgetIsRefused(t *testing.T) {
+	g := New(10, 10, 10, 1<<20, 100, 50*time.Millisecond)
+	if err := g.Reserve().GrowDecoded(context.Background(), 101); err == nil {
+		t.Fatal("expected refusal")
+	}
 }

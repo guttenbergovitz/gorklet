@@ -112,6 +112,7 @@ func New(cfg config.Config) (*Server, error) {
 		cfg.Limits.MaxConcurrentFetches,
 		cfg.Limits.MaxConcurrentTransforms,
 		cfg.Limits.MaxInFlightSourceBytes,
+		cfg.Limits.MaxInFlightDecodedBytes,
 		time.Duration(cfg.Limits.TransformQueueTimeoutSecs)*time.Second,
 	)
 	return &Server{cfg: cfg, local: local, remote: remote, s3: s3, gates: gates, cache: c, epochs: cache.NewEpochs(c), metrics: metrics.New(), wms: wms}, nil
@@ -283,6 +284,15 @@ func (s *Server) produce(ctx context.Context, p plan.Plan) (*rendition, error) {
 		}
 	}
 
+	// Reserve the decoded copy and a working copy before allocating them. The
+	// dimensions come from the header, which GuardHeader already bounded.
+	dw, dh, err := transform.Dimensions(raw)
+	if err != nil {
+		return nil, err
+	}
+	if err = res.GrowDecoded(ctx, 2*int64(dw)*int64(dh)*4); err != nil {
+		return nil, err
+	}
 	img, err := transform.Decode(raw, limitsOf(s.cfg.Limits))
 	if err != nil {
 		return nil, err
