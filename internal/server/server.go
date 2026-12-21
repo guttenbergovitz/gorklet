@@ -107,6 +107,13 @@ func New(cfg config.Config) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	wmRemoved, err := c.EnsureWatermarks(wms.Digests())
+	if err != nil {
+		return nil, err
+	}
+	if wmRemoved > 0 {
+		slog.Info("cache cleared for changed watermarks", "files", wmRemoved)
+	}
 	gates := limits.New(
 		cfg.Limits.MaxPendingTransforms,
 		cfg.Limits.MaxConcurrentFetches,

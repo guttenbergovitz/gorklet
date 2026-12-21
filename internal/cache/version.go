@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -42,4 +43,47 @@ func (c *FS) EnsureRenderVersion(v string) (int64, error) {
 		return removed, fmt.Errorf("render marker: %w", err)
 	}
 	return removed, nil
+}
+
+const watermarkMarker = ".gorklet-watermarks"
+
+// EnsureWatermarks compares the digest of each watermark file with the one stored
+// at the last start. Variants do not record which watermark they used, so any
+// change (a replaced, added or removed file) clears the whole cache. The new
+// digests are then stored. It reports how many files were removed.
+func (c *FS) EnsureWatermarks(digests map[string]string) (int64, error) {
+	want := encodeDigests(digests)
+	cur, err := os.ReadFile(filepath.Join(c.root, watermarkMarker))
+	if err == nil && string(cur) == want {
+		return 0, nil
+	}
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return 0, fmt.Errorf("watermark marker: %w", err)
+	}
+	removed, err := c.Cleanup()
+	if err != nil {
+		return removed, fmt.Errorf("clearing cache for changed watermarks: %w", err)
+	}
+	tmp := filepath.Join(c.root, watermarkMarker+".tmp")
+	if err := os.WriteFile(tmp, []byte(want), 0o644); err != nil {
+		return removed, fmt.Errorf("watermark marker: %w", err)
+	}
+	if err := os.Rename(tmp, filepath.Join(c.root, watermarkMarker)); err != nil {
+		return removed, fmt.Errorf("watermark marker: %w", err)
+	}
+	return removed, nil
+}
+
+// encodeDigests writes "name digest" lines in name order, so equal maps give equal bytes.
+func encodeDigests(d map[string]string) string {
+	names := make([]string, 0, len(d))
+	for n := range d {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	var b strings.Builder
+	for _, n := range names {
+		fmt.Fprintf(&b, "%s %s\n", n, d[n])
+	}
+	return b.String()
 }
