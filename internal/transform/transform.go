@@ -60,6 +60,7 @@ func Process(src *image.NRGBA, s spec.Spec) ([]byte, error) {
 		filter := s.ResolvedFilter(img.Bounds().Dx(), img.Bounds().Dy(), p.OutW, p.OutH)
 		img = imaging.Resize(img, p.OutW, p.OutH, kernel(filter))
 	}
+	img = applyPixelFilters(img, s.Filters)
 
 	var buf bytes.Buffer
 	if err := encode(&buf, img, s); err != nil {
