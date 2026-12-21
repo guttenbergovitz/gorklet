@@ -14,15 +14,34 @@ import (
 // produced by `murklet explain` (testdata/murklet_golden.tsv). Columns:
 // query, decision, canonical, cache path. Regenerate by running murklet explain.
 func TestMurkletGolden(t *testing.T) {
-	f, err := os.Open("testdata/murklet_golden.tsv")
+	cfg := config.Default()
+	// Watermark names declared in the murklet config that produced the golden rows.
+	cfg.Watermarks = map[string]string{"brand": "brand.png", "logo-1": "logo-1.png"}
+	runGolden(t, "testdata/murklet_golden.tsv", cfg)
+}
+
+// TestMurkletPresetsGolden runs the same comparison against the shared presets
+// fixture, which murklet explain also reads.
+func TestMurkletPresetsGolden(t *testing.T) {
+	data, err := os.ReadFile("testdata/murklet-presets.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Parse(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runGolden(t, "testdata/murklet_presets_golden.tsv", cfg)
+}
+
+func runGolden(t *testing.T, file string, cfg config.Config) {
+	t.Helper()
+	f, err := os.Open(file)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = f.Close() }()
 
-	cfg := config.Default()
-	// Watermark names declared in the murklet config that produced the golden rows.
-	cfg.Watermarks = map[string]string{"brand": "brand.png", "logo-1": "logo-1.png"}
 	sc := bufio.NewScanner(f)
 	rows := 0
 	for sc.Scan() {
@@ -49,10 +68,8 @@ func TestMurkletGolden(t *testing.T) {
 		if got := p.Spec.Canonical(); got != canon {
 			t.Errorf("%s:\n  canonical got  %s\n  canonical want %s", query, got, canon)
 		}
-		want := path
-		got := p.Key.ShardDir() + "/" + p.Key.FileName()
-		if got != want {
-			t.Errorf("%s:\n  path got  %s\n  path want %s", query, got, want)
+		if got := p.Key.ShardDir() + "/" + p.Key.FileName(); got != path {
+			t.Errorf("%s:\n  path got  %s\n  path want %s", query, got, path)
 		}
 		rows++
 	}

@@ -46,13 +46,44 @@ type Origins struct {
 	Local Local `toml:"local"`
 }
 
-// Preset is a named transform. Zero fields mean "not set in the preset".
+// Preset is a named transform (`[presets.<name>]`), with the same keys as murklet.
+// Nil fields mean "not set in the preset". Values are validated at startup by
+// running them through the request parser, so presets and queries agree.
 type Preset struct {
-	Width   int    `toml:"width"`
-	Height  int    `toml:"height"`
-	Quality int    `toml:"quality"`
-	Format  string `toml:"format"`
-	Filter  string `toml:"filter"`
+	Width      *int    `toml:"width"`
+	Height     *int    `toml:"height"`
+	Quality    *int    `toml:"quality"`
+	Format     *string `toml:"format"`
+	Filter     *string `toml:"filter"`
+	Fit        *string `toml:"fit"`
+	Gravity    *string `toml:"gravity"`
+	Rotate     *int    `toml:"rotate"`
+	DPR        *string `toml:"dpr"`
+	BG         *string `toml:"bg"`
+	Flip       *string `toml:"flip"`
+	Grayscale  *bool   `toml:"grayscale"`
+	Invert     *bool   `toml:"invert"`
+	Blur       *string `toml:"blur"`
+	Sharpen    *string `toml:"sharpen"`
+	Brightness *int    `toml:"brightness"`
+	Contrast   *int    `toml:"contrast"`
+	Saturation *int    `toml:"saturation"`
+	Hue        *int    `toml:"hue"`
+	Gamma      *string `toml:"gamma"`
+	Sepia      *int    `toml:"sepia"`
+	Tint       *string `toml:"tint"`
+	Mono       *string `toml:"mono"`       // alias of tint, as in murklet
+	Monochrome *string `toml:"monochrome"` // alias of tint, as in murklet
+	Duotone    *string `toml:"duotone"`
+	Posterize  *int    `toml:"posterize"`
+	Threshold  *int    `toml:"threshold"`
+	Pixelate   *int    `toml:"pixelate"`
+	Vignette   *int    `toml:"vignette"`
+	Watermark  *string `toml:"watermark"`
+	WM         *string `toml:"wm"` // alias of watermark, as in murklet
+	WMPos      *string `toml:"wm_pos"`
+	WMOpacity  *int    `toml:"wm_opacity"`
+	WMScale    *int    `toml:"wm_scale"`
 }
 
 type Config struct {
@@ -147,11 +178,19 @@ func (c Config) Validate() error {
 		if !presetName.MatchString(name) {
 			add("preset %q: name must match [a-zA-Z0-9_-]+", name)
 		}
-		if p.Width < 0 || p.Width > c.Limits.MaxTargetDimension || p.Height < 0 || p.Height > c.Limits.MaxTargetDimension {
-			add("preset %q: width/height must be 0..=%d", name, c.Limits.MaxTargetDimension)
+		for _, d := range []*int{p.Width, p.Height} {
+			if d != nil && (*d < 0 || *d > c.Limits.MaxTargetDimension) {
+				add("preset %q: width/height must be 0..=%d", name, c.Limits.MaxTargetDimension)
+			}
 		}
-		if p.Quality != 0 && (p.Quality < 1 || p.Quality > 100) {
+		if p.Quality != nil && (*p.Quality < 1 || *p.Quality > 100) {
 			add("preset %q: quality must be 1..=100", name)
+		}
+		if p.Tint != nil && p.Mono != nil || p.Tint != nil && p.Monochrome != nil || p.Mono != nil && p.Monochrome != nil {
+			add("preset %q: set only one of tint, mono, monochrome", name)
+		}
+		if p.Watermark != nil && p.WM != nil {
+			add("preset %q: set only one of watermark or wm", name)
 		}
 	}
 	for name, path := range c.Watermarks {

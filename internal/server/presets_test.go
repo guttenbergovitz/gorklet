@@ -12,7 +12,8 @@ func presetServer(t *testing.T) *Server {
 	t.Helper()
 	s, _ := newTestServer(t, "", "", false)
 	cfg := s.cfg
-	cfg.Presets = map[string]config.Preset{"thumb": {Width: 20, Format: "png"}}
+	w, f := 20, "png"
+	cfg.Presets = map[string]config.Preset{"thumb": {Width: &w, Format: &f}}
 	s, err := New(cfg)
 	if err != nil {
 		t.Fatal(err)
