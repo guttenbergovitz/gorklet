@@ -1,0 +1,10 @@
+url=s3://products/hero.jpg&w=300&f=webp
+url=s3://products/2026/hero.jpg
+url=hero.jpg&w=300
+url=s3://products/a%20b.jpg&w=300
+url=S3://products/hero.jpg&w=300
+url=s3://products/../x.jpg&w=300
+url=s3:///x.jpg&w=300
+url=s3://products/a//b.jpg&w=300
+url=s3://products/a/./b.jpg&w=300
+url=s3://&w=300

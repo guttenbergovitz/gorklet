@@ -18,10 +18,14 @@ import (
 const (
 	OriginLocal = "local"
 	OriginHTTP  = "http"
+	OriginS3    = "s3"
 )
 
 // ErrRemoteDisabled is returned for http(s) sources when [origins.http] is off (HTTP 403).
 var ErrRemoteDisabled = errors.New("remote HTTP(S) origins are disabled")
+
+// ErrS3Disabled is returned for s3:// sources when [origins.s3] is off (HTTP 403).
+var ErrS3Disabled = errors.New("S3 origin is disabled")
 
 // ErrLocalDisabled is returned for local sources when [origins.local] is off (HTTP 403).
 var ErrLocalDisabled = errors.New("local filesystem origin is disabled")
@@ -54,7 +58,16 @@ func Resolve(cfg config.Config, q url.Values, accept string) (Plan, error) {
 	// The origin is picked from the source, as in murklet: http(s) URLs go to the
 	// HTTP origin, everything else to the local one. Each origin has its own policy.
 	var pol config.OriginPolicy
-	if isRemote(p.Source) {
+	switch {
+	case isS3(p.Source):
+		if !cfg.Origins.S3.Enabled {
+			return p, ErrS3Disabled
+		}
+		if _, err := origin.ValidateS3Key(p.Source); err != nil {
+			return p, err
+		}
+		p.Origin, pol = OriginS3, cfg.Origins.S3.Policy
+	case isRemote(p.Source):
 		if !cfg.Origins.HTTP.Enabled {
 			return p, ErrRemoteDisabled
 		}
@@ -63,7 +76,7 @@ func Resolve(cfg config.Config, q url.Values, accept string) (Plan, error) {
 			return p, originErr(err)
 		}
 		p.Origin, pol = OriginHTTP, cfg.Origins.HTTP.Policy
-	} else {
+	default:
 		if !cfg.Origins.Local.Enabled {
 			return p, ErrLocalDisabled
 		}
@@ -212,6 +225,10 @@ func effectiveMaxDimension(cfg config.Config, pol config.OriginPolicy) int {
 func defaultWatermark(name string) *spec.WatermarkSpec {
 	pos, _ := spec.ParseGravity("se")
 	return &spec.WatermarkSpec{Name: name, Pos: pos, Opacity: 50, Scale: 20}
+}
+
+func isS3(src string) bool {
+	return len(src) >= 5 && strings.EqualFold(src[:5], "s3://")
 }
 
 func isRemote(src string) bool {

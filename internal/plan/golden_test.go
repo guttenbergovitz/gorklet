@@ -38,6 +38,11 @@ func TestMurkletHTTPGolden(t *testing.T) {
 	runGolden(t, "testdata/murklet_http_golden.tsv", loadFixture(t, "testdata/murklet-http.toml"))
 }
 
+// TestMurkletS3Golden checks s3:// source handling and key validation against murklet explain.
+func TestMurkletS3Golden(t *testing.T) {
+	runGolden(t, "testdata/murklet_s3_golden.tsv", loadFixture(t, "testdata/murklet-s3.toml"))
+}
+
 // TestMurkletPresetsOnlyGolden checks presets_only and the preset allowlist.
 func TestMurkletPresetsOnlyGolden(t *testing.T) {
 	runGolden(t, "testdata/murklet_presets_only_golden.tsv", loadFixture(t, "testdata/murklet-presets-only.toml"))

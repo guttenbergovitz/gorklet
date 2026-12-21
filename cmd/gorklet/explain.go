@@ -89,15 +89,18 @@ func runExplain(args []string) int {
 
 // sourceCheck says what explain checked for the source, without doing any I/O.
 func sourceCheck(origin string) string {
-	if origin == plan.OriginHTTP {
+	switch origin {
+	case plan.OriginHTTP:
 		return "URL checked, no DNS lookup"
+	case plan.OriginS3:
+		return "key checked lexically, nothing requested"
 	}
 	return "path checked lexically, file not read"
 }
 
 func deniedStatus(err error) int {
 	switch {
-	case errors.Is(err, plan.ErrRemoteDisabled), errors.Is(err, plan.ErrLocalDisabled), errors.Is(err, plan.ErrForbidden):
+	case errors.Is(err, plan.ErrRemoteDisabled), errors.Is(err, plan.ErrLocalDisabled), errors.Is(err, plan.ErrS3Disabled), errors.Is(err, plan.ErrForbidden):
 		return 403
 	case errors.Is(err, spec.ErrInvalid):
 		return 400
