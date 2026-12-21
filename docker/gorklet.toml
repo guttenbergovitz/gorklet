@@ -1,0 +1,11 @@
+# Default configuration for the container image. Mount your own file over
+# /etc/gorklet/gorklet.toml, or pass another path with -config.
+
+[server]
+bind = "0.0.0.0:9876"
+
+[cache]
+dir = "/var/cache/gorklet"
+
+[origins.local]
+root = "/srv/assets"

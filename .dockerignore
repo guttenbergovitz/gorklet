@@ -1,0 +1,11 @@
+.git
+.beads
+.agents
+.claude
+.codex
+.cursor
+bin
+cache
+**/*.test
+**/testdata/**/*.webp
+tools/compat/corpus
