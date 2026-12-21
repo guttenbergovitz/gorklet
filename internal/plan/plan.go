@@ -70,6 +70,11 @@ func Resolve(cfg config.Config, q url.Values, accept string) (Plan, error) {
 	if err != nil {
 		return p, err
 	}
+	if sp.Watermark != nil {
+		if _, ok := cfg.Watermarks[sp.Watermark.Name]; !ok {
+			return p, fmt.Errorf("%w: unknown watermark %q", spec.ErrInvalid, sp.Watermark.Name)
+		}
+	}
 	if sp.Format == "" {
 		if cfg.Server.AcceptNegotiation {
 			sp.Format = Negotiate(accept)
