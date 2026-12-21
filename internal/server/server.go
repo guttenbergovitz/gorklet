@@ -72,6 +72,13 @@ func New(cfg config.Config) (*Server, error) {
 		return nil, err
 	}
 	c = c.WithRetention(retention(cfg.Cache))
+	removed, err := c.EnsureRenderVersion(cache.RenderVersion)
+	if err != nil {
+		return nil, err
+	}
+	if removed > 0 {
+		slog.Info("cache cleared for new render version", "version", cache.RenderVersion, "files", removed)
+	}
 	var s3 *origin.S3
 	if c := cfg.Origins.S3; c.Enabled {
 		pathStyle := c.Endpoint != "" // murklet: path style by default when an endpoint is set
