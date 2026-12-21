@@ -107,6 +107,13 @@ func New(cfg config.Config) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	wmRemoved, err := c.EnsureWatermarks(wms.Digests())
+	if err != nil {
+		return nil, err
+	}
+	if wmRemoved > 0 {
+		slog.Info("cache cleared for changed watermarks", "files", wmRemoved)
+	}
 	gates := limits.New(
 		cfg.Limits.MaxPendingTransforms,
 		cfg.Limits.MaxConcurrentFetches,
@@ -141,7 +148,11 @@ func (s *Server) load(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	if s.cfg.Server.SigningSecret != "" {
 		if err := sign.Verify([]byte(s.cfg.Server.SigningSecret), r.URL.RawQuery); err != nil {
-			s.fail(w, start, "none", http.StatusUnauthorized, "signature required or invalid")
+			msg := "signature required or invalid"
+			if errors.Is(err, sign.ErrExpired) {
+				msg = "signature expired"
+			}
+			s.fail(w, start, "none", http.StatusUnauthorized, msg)
 			return
 		}
 	}

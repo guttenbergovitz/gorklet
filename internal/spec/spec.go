@@ -59,6 +59,9 @@ func Default() Spec {
 func Parse(q url.Values, base Spec, maxDim, dpr int) (Spec, error) {
 	s := base
 	var err error
+	if q, err = canonicalAliases(q); err != nil {
+		return s, err
+	}
 	// An empty value counts as absent, as in murklet: it keeps the base (preset) value.
 	if v, ok := q["w"]; ok && v[0] != "" {
 		if s.W, err = dim(v[0], "w", maxDim); err != nil {
@@ -141,6 +144,55 @@ func applyDPR(px, hundredths, maxDim int) (int, error) {
 }
 
 // ParseFormat maps a user-supplied format name (case-insensitive, jpg alias) to a Format.
+// queryAliases maps murklet's query-string aliases to their canonical keys. The
+// same aliases exist in murklet's serde definitions.
+var queryAliases = map[string][]string{
+	"tint": {"mono", "monochrome"},
+	"wm":   {"watermark"},
+}
+
+// canonicalAliases returns q with aliases rewritten to canonical keys. Giving a
+// parameter and one of its aliases together is refused, as serde refuses a
+// duplicate field.
+func canonicalAliases(q url.Values) (url.Values, error) {
+	var out url.Values
+	for canon, aliases := range queryAliases {
+		forms := append([]string{canon}, aliases...)
+		var present []string
+		for _, f := range forms {
+			if q.Get(f) != "" {
+				present = append(present, f)
+			}
+		}
+		switch {
+		case len(present) == 0:
+			continue
+		case len(present) > 1:
+			return q, fmt.Errorf("%w: %q given more than once (%s)", ErrInvalid, canon, strings.Join(present, ", "))
+		}
+		if present[0] == canon {
+			continue
+		}
+		if out == nil {
+			out = clone(q)
+		}
+		out.Set(canon, q.Get(present[0]))
+		out.Del(present[0])
+	}
+	if out == nil {
+		return q, nil
+	}
+	return out, nil
+}
+
+func clone(q url.Values) url.Values {
+	c := make(url.Values, len(q))
+	for k, v := range q {
+		c[k] = append([]string(nil), v...)
+	}
+	return c
+}
+
 func ParseFormat(v string) (Format, error) {
 	switch strings.ToLower(v) {
 	case "jpg", "jpeg":

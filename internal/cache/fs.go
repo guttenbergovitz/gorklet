@@ -132,13 +132,21 @@ func (c *FS) Put(k spec.CacheKey, data []byte) error {
 		return err
 	}
 	tmpName := tmp.Name()
+	// Flush the bytes before the rename, and the rename before returning, so a
+	// crash cannot leave a short file under the final name (served as a HIT).
 	_, werr := tmp.Write(data)
+	if werr == nil {
+		werr = tmp.Sync()
+	}
 	cerr := tmp.Close()
 	if werr == nil {
 		werr = cerr
 	}
 	if werr == nil {
 		werr = os.Rename(tmpName, file)
+	}
+	if werr == nil {
+		werr = syncDir(dir)
 	}
 	if werr != nil {
 		_ = os.Remove(tmpName)
@@ -147,8 +155,24 @@ func (c *FS) Put(k spec.CacheKey, data []byte) error {
 	return nil
 }
 
-// Cleanup removes every entry and shard directory, keeping root. It returns
-// the number of files removed.
+// syncDir makes a rename in dir durable.
+func syncDir(dir string) error {
+	d, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	serr := d.Sync()
+	cerr := d.Close()
+	if serr != nil {
+		return serr
+	}
+	return cerr
+}
+
+// Cleanup removes gorklet's shard directories and their entries. It returns the
+// number of files removed. Anything else in root (the render marker, or files
+// that are not the cache's) is left alone, so pointing the cache at a shared
+// directory cannot delete the other contents.
 func (c *FS) Cleanup() (int64, error) {
 	var n int64
 	entries, err := os.ReadDir(c.root)
@@ -156,23 +180,37 @@ func (c *FS) Cleanup() (int64, error) {
 		return 0, err
 	}
 	for _, e := range entries {
+		if !e.IsDir() || !isShardName(e.Name()) {
+			continue
+		}
 		p := filepath.Join(c.root, e.Name())
-		if e.IsDir() {
-			err := filepath.WalkDir(p, func(_ string, d os.DirEntry, err error) error {
-				if err == nil && !d.IsDir() {
-					n++
-				}
-				return err
-			})
-			if err != nil {
-				return n, err
+		err := filepath.WalkDir(p, func(_ string, d os.DirEntry, err error) error {
+			if err == nil && !d.IsDir() {
+				n++
 			}
-		} else {
-			n++
+			return err
+		})
+		if err != nil {
+			return n, err
 		}
 		if err := os.RemoveAll(p); err != nil {
 			return n, err
 		}
 	}
 	return n, nil
+}
+
+// isShardName reports whether name is a shard directory: two lowercase hex
+// digits, the first two characters of a source digest.
+func isShardName(name string) bool {
+	if len(name) != 2 {
+		return false
+	}
+	for i := 0; i < 2; i++ {
+		c := name[i]
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
 }

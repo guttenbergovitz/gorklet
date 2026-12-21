@@ -7,6 +7,34 @@ All notable changes to this project are documented here. The format follows
 Before 1.0.0, minor versions may change configuration and behaviour. Parity with
 murklet is the compatibility target, and every known difference is listed in PLAN.md.
 
+## [0.1.4] - 2026-12-22
+
+### Added
+
+- Optional `exp` (Unix seconds) on signed requests, enforced when present. Requests after `exp`
+  get 401 "signature expired". Requests without `exp` verify as before. See PLAN.md.
+
+### Changed
+
+- Host allowlist drops single-label wildcards such as `*.com`. A config that lists only such
+  entries now fails validation. Teredo (`2001::/32`) is refused, and 6to4 (`2002::/16`) is
+  judged by its embedded IPv4. See PLAN.md.
+- Watermark content is tracked: a changed watermark file clears the cache at startup
+  (`.gorklet-watermarks` digest). Cache keys are unchanged.
+- The image's default config has `metrics_enabled = false`. The container listens on all
+  interfaces; enable metrics in your own config if you need them.
+
+### Fixed
+
+- Query aliases `mono`, `monochrome` (for `tint`) and `watermark` (for `wm`) are accepted, as in
+  murklet. Giving a parameter together with its alias returns 400.
+- Animated WebP first frame gets its EXIF orientation applied, as in murklet.
+- Cache writes are fsynced before the entry is reported stored, so a crash cannot leave a short
+  file that is served as a hit.
+- Cache cleanup removes only gorklet's shard directories. Other files in the cache root survive.
+- Local origin opens files through `os.Root`, closing a symlink race after the path check.
+- Animated passthrough respects `allowed_formats` for the source format (403 otherwise).
+
 ## [0.1.3] - 2026-12-21
 
 ### Added
@@ -97,6 +125,7 @@ First release. A Go implementation of murklet's HTTP contract and cache layout.
 - Resampling is scalar Go without SIMD, so it is slower than murklet's SIMD resize.
 - Animated resize is not implemented (murklet does not implement it either; see ADR 0001).
 
+[0.1.4]: https://github.com/guttenbergovitz/gorklet/releases/tag/v0.1.4
 [0.1.3]: https://github.com/guttenbergovitz/gorklet/releases/tag/v0.1.3
 [0.1.2]: https://github.com/guttenbergovitz/gorklet/releases/tag/v0.1.2
 [0.1.1]: https://github.com/guttenbergovitz/gorklet/releases/tag/v0.1.1
