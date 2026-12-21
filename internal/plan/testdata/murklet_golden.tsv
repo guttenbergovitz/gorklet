@@ -34,3 +34,23 @@ url=a.png&flip=x	DENIED
 url=a.png&bg=zz	DENIED		
 url=a.png&dpr=3.5&w=100	DENIED		
 url=a.png&w=5000&dpr=2	DENIED		
+url=sample.png&w=300&f=jpg&grayscale=true	ALLOWED	v1|f=jpeg|q=75|w=300|h=-|flt=auto|gs=1	bd/a6ae9124ac81302cd0f4d9ca39a4289e7941300239d5ed377c017b5b61152439.jpg
+url=sample.png&w=300&f=png&invert=1&brightness=20	ALLOWED	v1|f=png|q=-|w=300|h=-|flt=auto|inv=1|bri=20	bd/be41a29a521be0f2596d55a4208dc8322dde558d1927d52f81ee5c5c4fe77d88.png
+url=sample.png&w=300&f=jpg&contrast=-30&saturation=50&hue=-90	ALLOWED	v1|f=jpeg|q=75|w=300|h=-|flt=auto|con=-30|sat=50|hue=270	bd/95c0c54a177512f21efa0788f40ce108e36799e7e6cd2b77b383d8e109869a48.jpg
+url=sample.png&w=300&f=jpg&gamma=1.5&sepia=true&vignette=40	ALLOWED	v1|f=jpeg|q=75|w=300|h=-|flt=auto|gam=15|sep=100|vig=40	bd/681b8792fc887465a75d52a9b82f7e411a93cea08c154f17374eac34407449f4.jpg
+url=sample.png&w=300&f=jpg&tint=0055FF&duotone=112233:ffaa00	ALLOWED	v1|f=jpeg|q=75|w=300|h=-|flt=auto|tint=0055ff|duo=112233:ffaa00	bd/a62c4e4f7dda890d021cb3ecea8de2d83024e0081fcc7966d49235d8885db4a2.jpg
+url=sample.png&w=300&f=png&posterize=4&threshold=128&pixelate=8	ALLOWED	v1|f=png|q=-|w=300|h=-|flt=auto|post=4|thr=128|pix=8	bd/6fef6be8c7d13ab920b8077ab29cd77715d0610e688c10aa7b19dd42a2bd26e4.png
+url=sample.png&w=300&f=jpg&blur=2.5&sharpen=1.5	ALLOWED	v1|f=jpeg|q=75|w=300|h=-|flt=auto|blur=25|sharp=15	bd/7bfbdf27b662cc790c496094b9de414866c5f0b3c65eb29df2b6b006f4846138.jpg
+url=sample.png&w=300&f=jpg&gamma=1.0&hue=360&sepia=false&invert=false&vignette=0	ALLOWED	v1|f=jpeg|q=75|w=300|h=-|flt=auto	bd/3ba4548db5d2d47dfd2340a3f315bdcba2af0427d0b6268e9dbab189848aeeff.jpg
+url=sample.png&w=300&f=jpg&gamma=0.1	DENIED	-	-
+url=sample.png&w=300&f=jpg&hue=400	DENIED	-	-
+url=sample.png&w=300&f=jpg&threshold=256	DENIED	-	-
+url=sample.png&w=300&f=jpg&blur=0.4	DENIED	-	-
+url=sample.png&w=300&f=jpg&duotone=112233	DENIED	-	-
+url=sample.png&w=300&f=jpg&sepia=101	DENIED	-	-
+url=sample.png&w=300&f=jpg&grayscale=yes	DENIED	-	-
+url=sample.png&w=300&f=jpg&posterize=1	DENIED	-	-
+url=sample.png&w=300&f=jpg&pixelate=1	DENIED	-	-
+url=sample.png&w=300&f=jpg&vignette=101	DENIED	-	-
+url=sample.png&w=300&f=jpg&brightness=-100&contrast=100&saturation=-100	ALLOWED	v1|f=jpeg|q=75|w=300|h=-|flt=auto|bri=-100|con=100|sat=-100	bd/36c861c104a25987d6748402ec7f5ad7fb7c47c432ae7720a00221e3830f4e44.jpg
+url=sample.png&w=300&f=jpg&flip=h&blur=1&sharpen=0.5&gamma=2.0	ALLOWED	v1|f=jpeg|q=75|w=300|h=-|flt=auto|flip=h|blur=10|sharp=5|gam=20	bd/ed4a63dd77a935914d0eb118ce9ffc05f7cf480c867ec8c3fee957b2f8acc5a0.jpg
