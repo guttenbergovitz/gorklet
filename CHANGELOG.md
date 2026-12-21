@@ -7,6 +7,23 @@ All notable changes to this project are documented here. The format follows
 Before 1.0.0, minor versions may change configuration and behaviour. Parity with
 murklet is the compatibility target, and every known difference is listed in PLAN.md.
 
+## [0.1.3] - 2026-12-21
+
+### Added
+
+- Decoded-memory budget: `limits.max_in_flight_decoded_bytes` (default 1 GiB). Each request
+  reserves 2 × width × height × 4 bytes before decoding, and over-budget requests get 503.
+  murklet has no such budget; see PLAN.md.
+- Synthetic pixel corpus with golden digests (`internal/transform`), and invariant tests for
+  rotation, flip and invert. The alpha resize cases were checked exact against murklet.
+
+### Fixed
+
+- Animated passthrough respects `allowed_formats`. A source format the origin does not permit
+  gets 403 with the same text as a disallowed `f`. This is a deliberate difference from
+  murklet; see PLAN.md.
+- Upstream error text no longer leaks signed query strings into logs (carried over from 0.1.2 CI work).
+
 ## [0.1.2] - 2026-12-21
 
 ### Fixed
@@ -80,6 +97,7 @@ First release. A Go implementation of murklet's HTTP contract and cache layout.
 - Resampling is scalar Go without SIMD, so it is slower than murklet's SIMD resize.
 - Animated resize is not implemented (murklet does not implement it either; see ADR 0001).
 
+[0.1.3]: https://github.com/guttenbergovitz/gorklet/releases/tag/v0.1.3
 [0.1.2]: https://github.com/guttenbergovitz/gorklet/releases/tag/v0.1.2
 [0.1.1]: https://github.com/guttenbergovitz/gorklet/releases/tag/v0.1.1
 [0.1.0]: https://github.com/guttenbergovitz/gorklet/releases/tag/v0.1.0
