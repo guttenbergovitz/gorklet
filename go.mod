@@ -14,4 +14,5 @@ require (
 require (
 	golang.org/x/image v0.43.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
+	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
