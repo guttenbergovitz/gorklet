@@ -48,7 +48,9 @@ func Decode(src []byte, maxPixels int64) (*image.NRGBA, error) {
 }
 
 // Process applies the spec to a decoded (upright) image and returns the encoded variant.
-func Process(src *image.NRGBA, s spec.Spec) ([]byte, error) {
+// Process applies the transform in murklet order and encodes the result.
+// wm is the decoded watermark named by s.Watermark, nil when none is requested.
+func Process(src *image.NRGBA, s spec.Spec, wm *image.NRGBA) ([]byte, error) {
 	img := rotate(src, s.Rotate)
 	img = flip(img, s.Flip)
 
@@ -61,6 +63,12 @@ func Process(src *image.NRGBA, s spec.Spec) ([]byte, error) {
 		img = imaging.Resize(img, p.OutW, p.OutH, kernel(filter))
 	}
 	img = applyPixelFilters(img, s.Filters)
+	if s.Watermark != nil {
+		if wm == nil {
+			return nil, fmt.Errorf("%w: watermark %q is not loaded", spec.ErrInvalid, s.Watermark.Name)
+		}
+		img = applyWatermark(img, wm, *s.Watermark, s)
+	}
 
 	var buf bytes.Buffer
 	if err := encode(&buf, img, s); err != nil {

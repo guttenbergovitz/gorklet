@@ -30,16 +30,17 @@ var ErrInvalid = errors.New("invalid parameter")
 
 // Spec is a validated transform request. Zero W or H means unset.
 type Spec struct {
-	W, H    int // already multiplied by dpr
-	Q       int
-	Format  Format // empty means "not given": the server decides (default or Accept)
-	Filter  string // empty means auto
-	Fit     Fit
-	Gravity Gravity
-	Rotate  int    // 0, 90, 180, 270
-	Flip    Flip   // "", h, v, hv
-	BG      string // 6 lowercase hex, or "" for none
-	Filters Filters
+	W, H      int // already multiplied by dpr
+	Q         int
+	Format    Format // empty means "not given": the server decides (default or Accept)
+	Filter    string // empty means auto
+	Fit       Fit
+	Gravity   Gravity
+	Rotate    int    // 0, 90, 180, 270
+	Flip      Flip   // "", h, v, hv
+	BG        string // 6 lowercase hex, or "" for none
+	Filters   Filters
+	Watermark *WatermarkSpec // nil when no watermark is requested
 }
 
 var filters = map[string]bool{
@@ -111,6 +112,9 @@ func Parse(q url.Values, base Spec, maxDim, dpr int) (Spec, error) {
 		}
 	}
 	if s.Filters, err = parseFilters(q, base.Filters); err != nil {
+		return s, err
+	}
+	if s.Watermark, err = parseWatermark(q, base.Watermark); err != nil {
 		return s, err
 	}
 	if dpr != 100 {
@@ -232,6 +236,9 @@ func (s Spec) Canonical() string {
 		fmt.Fprintf(&b, "|flip=%s", s.Flip)
 	}
 	s.Filters.appendCanonical(&b)
+	if s.Watermark != nil {
+		s.Watermark.appendCanonical(&b)
+	}
 	return b.String()
 }
 

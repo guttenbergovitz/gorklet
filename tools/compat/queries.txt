@@ -57,3 +57,11 @@ url=leather.jpg&w=300&f=jpg&flip=h&blur=1&sharpen=0.5&gamma=2.0
 url=loubna-1.jpg&w=300&f=jpg&grayscale=true&sepia=80&tint=112233
 url=loubna-1.jpg&w=300&f=jpg&blur=20&sharpen=10
 url=loubna-1.jpg&w=300&f=png&vignette=100&pixelate=64
+url=leather.jpg&w=300&f=jpg&wm=brand
+url=leather.jpg&w=300&f=png&wm=logo-1&wm_pos=nw&wm_opacity=40&wm_scale=30
+url=leather.jpg&w=300&f=jpg&wm=brand&wm_pos=fp:0.25:0.75
+url=leather.jpg&w=300&f=jpg&wm=brand&wm_pos=ne&wm_scale=100
+url=leather.jpg&w=300&f=jpg&wm=brand&wm_pos=sw&wm_scale=60&fit=cover&h=200
+url=leather.jpg&w=300&f=jpg&wm=nosuch
+url=leather.jpg&w=300&f=jpg&wm=brand&wm_opacity=0
+url=alchemy.png&w=400&f=png&wm=logo-1&wm_pos=se&wm_opacity=70
