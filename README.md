@@ -115,3 +115,7 @@ status, headers, dimensions and PSNR: `go run ./tools/compat -a <murklet> -b <go
 
 - [docs/adr](docs/adr/README.md): the decisions behind the design.
 - [PLAN.md](PLAN.md): the parity plan and measured differences.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
