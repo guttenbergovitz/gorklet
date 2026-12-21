@@ -141,7 +141,8 @@ func animatedFirstFrame(src []byte) (*image.NRGBA, error) {
 			canvas.Pix[i] = 255
 		}
 	}
-	return canvas, nil
+	// murklet applies the EXIF orientation of the first frame's canvas too.
+	return applyOrientation(canvas, orientationOf(src, "webp")), nil
 }
 
 // blendOverTransparent is libwebp's non-premultiplied blend of a pixel over
