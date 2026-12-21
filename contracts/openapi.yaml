@@ -1,0 +1,140 @@
+openapi: 3.1.0
+info:
+  title: gorklet
+  version: 0.1.0
+  description: |
+    HTTP contract of gorklet, the Go implementation of murklet. Behaviour,
+    status codes and error texts follow murklet; see PLAN.md for measured
+    differences. Error bodies are plain text, as murklet sends them.
+servers:
+  - url: http://127.0.0.1:9876
+paths:
+  /healthz:
+    get:
+      summary: Liveness probe
+      responses:
+        "200":
+          description: Process is up.
+          content:
+            text/plain:
+              schema: { type: string, example: ok }
+  /load:
+    get:
+      summary: Transform a source image and return the variant
+      parameters:
+        - { name: url, in: query, required: true, schema: { type: string }, description: "Local path, http(s):// URL, or s3://bucket/key." }
+        - { name: w, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: h, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: q, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
+        - { name: f, in: query, schema: { type: string, enum: [jpeg, png, gif, webp, avif] } }
+        - { name: filter, in: query, schema: { type: string, enum: [nearest, box, linear, hermite, catmullrom, bspline, gaussian, lanczos] } }
+        - { name: fit, in: query, schema: { type: string, enum: [fill, contain, cover, scale-down] } }
+        - { name: gravity, in: query, schema: { type: string }, description: "Anchor name, its short form, or fp:<x>:<y> with 0..1." }
+        - { name: rotate, in: query, schema: { type: integer, enum: [0, 90, 180, 270] } }
+        - { name: flip, in: query, schema: { type: string, enum: [h, v, hv] } }
+        - { name: dpr, in: query, schema: { type: number, minimum: 1, maximum: 3 } }
+        - { name: bg, in: query, schema: { type: string, pattern: "^[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$" } }
+        - { name: preset, in: query, schema: { type: string }, description: "Named bundle from [presets.<name>]; query parameters override it." }
+        - { name: wm, in: query, schema: { type: string }, description: "Watermark name from [watermarks]. Alias: watermark." }
+        - { name: wm_pos, in: query, schema: { type: string } }
+        - { name: wm_opacity, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
+        - { name: wm_scale, in: query, schema: { type: integer, minimum: 5, maximum: 100 } }
+        - { name: sig, in: query, schema: { type: string, pattern: "^[0-9a-f]{64}$" }, description: "HMAC-SHA256 over the other parameters; required when signing_secret is set." }
+        - { name: If-None-Match, in: header, schema: { type: string }, description: "Conditional request; a match returns 304." }
+      responses:
+        "200":
+          description: The processed image.
+          headers:
+            ETag: { schema: { type: string } }
+            Cache-Control: { schema: { type: string } }
+            X-Cache: { schema: { type: string, enum: [HIT, MISS] }, description: "Coalesced requests report HIT." }
+            Vary: { schema: { type: string, enum: [Accept] }, description: "Present only when Accept negotiation chose the format." }
+            X-Original-Width: { schema: { type: integer }, description: "Diagnostic headers, only when server.diagnostic_headers is on and the request was a MISS." }
+            X-Processed-Width: { schema: { type: integer } }
+            X-Original-Height: { schema: { type: integer } }
+            X-Processed-Height: { schema: { type: integer } }
+            X-Original-Size: { schema: { type: integer } }
+            X-Processed-Size: { schema: { type: integer } }
+            X-Size-Reduction: { schema: { type: string, example: "42.00%" } }
+            X-Format: { schema: { type: string } }
+            X-Quality: { schema: { type: integer } }
+            X-Resize-Filter: { schema: { type: string, example: "lanczos (auto-selected)" } }
+          content:
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+            image/gif: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+            image/avif: { schema: { type: string, format: binary } }
+        "304":
+          description: The client's ETag matches.
+          headers:
+            ETag: { schema: { type: string } }
+            Cache-Control: { schema: { type: string } }
+            X-Cache: { schema: { type: string, enum: [HIT, MISS] } }
+        "400": { $ref: "#/components/responses/TextError" }
+        "401": { $ref: "#/components/responses/TextError" }
+        "403": { $ref: "#/components/responses/TextError" }
+        "404": { $ref: "#/components/responses/TextError" }
+        "413": { $ref: "#/components/responses/TextError" }
+        "415": { $ref: "#/components/responses/TextError" }
+        "500": { $ref: "#/components/responses/TextError" }
+        "502": { $ref: "#/components/responses/TextError" }
+        "503":
+          description: "Backpressure: a gate or the in-flight byte budget is full."
+          headers:
+            Retry-After: { schema: { type: integer, enum: [2] } }
+          content:
+            text/plain: { schema: { type: string } }
+        "504": { $ref: "#/components/responses/TextError" }
+  /cache/purge:
+    post:
+      summary: Remove every cached variant of one source
+      security: [{ cleanupToken: [] }]
+      parameters:
+        - { name: url, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Purged.
+          content:
+            text/plain: { schema: { type: string, example: "Purged 2 cached entries for source" } }
+        "400": { $ref: "#/components/responses/TextError" }
+        "401": { $ref: "#/components/responses/TextError" }
+        "500": { $ref: "#/components/responses/TextError" }
+  /cache/cleanup:
+    post:
+      summary: Clear the cache, or one source with url
+      security: [{ cleanupToken: [] }]
+      parameters:
+        - { name: url, in: query, required: false, schema: { type: string }, description: "When set, behaves like /cache/purge." }
+      responses:
+        "200":
+          description: Cache cleared.
+          content:
+            text/plain: { schema: { type: string, example: "Cache cleaned successfully" } }
+        "400": { $ref: "#/components/responses/TextError" }
+        "401": { $ref: "#/components/responses/TextError" }
+        "500": { $ref: "#/components/responses/TextError" }
+  /metrics:
+    get:
+      summary: Prometheus text exposition (when metrics_enabled is true)
+      responses:
+        "200":
+          description: Counters and gauges.
+          content:
+            "text/plain; version=0.0.4":
+              schema: { type: string }
+components:
+  securitySchemes:
+    cleanupToken:
+      type: apiKey
+      in: header
+      name: X-Cache-Cleanup-Token
+      description: Must equal cleanup_token or GORKLET_CLEANUP_TOKEN. Unset token closes the endpoint.
+  responses:
+    TextError:
+      description: Error with a plain-text message, the same wording as murklet.
+      headers:
+        X-Content-Type-Options: { schema: { type: string, enum: [nosniff] } }
+      content:
+        text/plain:
+          schema: { type: string, example: "image not found" }
