@@ -15,7 +15,10 @@ func TestTransportErrDoesNotLeakQuery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, doErr := http.DefaultClient.Do(req)
+	resp, doErr := http.DefaultClient.Do(req)
+	if resp != nil {
+		_ = resp.Body.Close()
+	}
 	if doErr == nil {
 		t.Fatal("expected a connection error from port 1")
 	}
