@@ -81,14 +81,14 @@ func Process(src *image.NRGBA, s spec.Spec, wm *image.NRGBA) (Result, error) {
 	}
 	filter := s.ResolvedFilter(img.Bounds().Dx(), img.Bounds().Dy(), p.OutW, p.OutH)
 	if p.OutW != img.Bounds().Dx() || p.OutH != img.Bounds().Dy() {
-		img = imaging.Resize(img, p.OutW, p.OutH, kernel(filter))
+		img = firResizeNRGBA(img, p.OutW, p.OutH, filter)
 	}
 	img = applyPixelFilters(img, s.Filters)
 	if s.Watermark != nil {
 		if wm == nil {
 			return Result{}, fmt.Errorf("%w: watermark %q is not loaded", spec.ErrInvalid, s.Watermark.Name)
 		}
-		img = applyWatermark(img, wm, *s.Watermark, s)
+		img = applyWatermark(img, wm, *s.Watermark)
 	}
 
 	var buf bytes.Buffer
@@ -115,27 +115,6 @@ func toNRGBA(img image.Image) *image.NRGBA {
 	out := image.NewNRGBA(img.Bounds())
 	draw.Draw(out, out.Bounds(), img, img.Bounds().Min, draw.Src)
 	return out
-}
-
-func kernel(name string) imaging.ResampleFilter {
-	switch name {
-	case "nearest":
-		return imaging.NearestNeighbor
-	case "box":
-		return imaging.Box
-	case "linear":
-		return imaging.Linear
-	case "hermite":
-		return imaging.Hermite
-	case "catmullrom":
-		return imaging.CatmullRom
-	case "bspline":
-		return imaging.BSpline
-	case "gaussian":
-		return imaging.Gaussian
-	default:
-		return imaging.Lanczos
-	}
 }
 
 // encode writes the image. Only JPEG uses the background colour: with bg set
