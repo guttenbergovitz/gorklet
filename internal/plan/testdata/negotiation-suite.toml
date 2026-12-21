@@ -1,0 +1,25 @@
+# Offline policy suite for murklet-negotiation.toml.
+
+[[case]]
+name = "avif is not allowed, so webp wins over jpeg"
+request = "/load?url=leather.jpg&w=300"
+accept = "image/avif,image/webp;q=0.9"
+expect = "allow"
+format = "webp"
+vary_accept = true
+
+[[case]]
+name = "explicit f ignores Accept and does not vary"
+request = "/load?url=leather.jpg&w=300&f=jpg"
+accept = "image/webp"
+expect = "allow"
+format = "jpeg"
+vary_accept = false
+
+[[case]]
+name = "png in Accept is refused when png is not allowed"
+request = "/load?url=leather.jpg&w=300"
+accept = "image/png"
+expect = "allow"
+format = "jpeg"
+vary_accept = true

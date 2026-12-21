@@ -1,0 +1,31 @@
+# Offline policy suite for murklet-presets-only.toml (presets_only + allowlist).
+
+[[case]]
+name = "allowlisted preset passes"
+request = "/load?url=leather.jpg&preset=thumb"
+expect = "allow"
+preset = "thumb"
+
+[[case]]
+name = "ad-hoc override on a preset is denied under presets_only"
+request = "/load?url=leather.jpg&preset=thumb&q=50"
+expect = "deny"
+reason_contains = "presets_only"
+
+[[case]]
+name = "plain query without preset is denied under presets_only"
+request = "/load?url=leather.jpg&w=300"
+expect = "deny"
+reason_contains = "preset"
+
+[[case]]
+name = "preset outside allowed_presets is denied"
+request = "/load?url=leather.jpg&preset=card"
+expect = "deny"
+reason_contains = "not permitted"
+
+[[case]]
+name = "empty wm parameter does not count as an override"
+request = "/load?url=leather.jpg&preset=thumb&wm="
+expect = "allow"
+preset = "thumb"

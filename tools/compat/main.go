@@ -40,11 +40,14 @@ type result struct {
 	err    error
 }
 
-func fetch(base, query string) result {
+func fetch(base, query, accept string) result {
 	c := &http.Client{Timeout: 60 * time.Second}
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, base+"/load?"+query, nil)
 	if err != nil {
 		return result{err: err}
+	}
+	if accept != "" {
+		req.Header.Set("Accept", accept)
 	}
 	resp, err := c.Do(req)
 	if err != nil {
@@ -117,12 +120,14 @@ func main() {
 	bad := 0
 	total := 0
 	for sc.Scan() {
-		q := strings.TrimSpace(sc.Text())
-		if q == "" || strings.HasPrefix(q, "#") {
+		// One query per line; an optional second tab-separated field is the Accept header.
+		line := strings.TrimSpace(sc.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
+		q, accept, _ := strings.Cut(line, "\t")
 		total++
-		ra, rb := fetch(*a, q), fetch(*b, q)
+		ra, rb := fetch(*a, q, accept), fetch(*b, q, accept)
 		var issues []string
 		if ra.err != nil || rb.err != nil {
 			issues = append(issues, fmt.Sprintf("transport a=%v b=%v", ra.err, rb.err))

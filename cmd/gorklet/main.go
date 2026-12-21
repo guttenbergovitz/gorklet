@@ -39,6 +39,8 @@ func main() {
 			os.Exit(runExplain(os.Args[2:]))
 		case "sign":
 			os.Exit(runSign(os.Args[2:]))
+		case "test-policy":
+			os.Exit(runTestPolicy(os.Args[2:]))
 		}
 	}
 	os.Exit(serve(os.Args[1:]))
