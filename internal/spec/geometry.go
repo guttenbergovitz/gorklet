@@ -28,7 +28,7 @@ func ParseFit(v string) (Fit, error) {
 	case "scale-down", "scale_down":
 		return FitScaleDown, nil
 	}
-	return "", fmt.Errorf("%w: unknown fit %q", ErrInvalid, v)
+	return "", fmt.Errorf("%w: unsupported fit mode: '%s'", ErrInvalid, v)
 }
 
 // Gravity is a crop anchor or a focal point, stored in milli-units (0..=1000).
@@ -76,7 +76,7 @@ func ParseGravity(v string) (Gravity, error) {
 			}
 		}
 	}
-	return Gravity{}, fmt.Errorf("%w: unknown gravity %q", ErrInvalid, v)
+	return Gravity{}, fmt.Errorf("%w: unsupported gravity: '%s'", ErrInvalid, v)
 }
 
 // Canonical is murklet's form: anchor name or fp:<x>:<y>.
@@ -121,12 +121,12 @@ func ParseRotate(v string) (int, error) {
 		n, _ := strconv.Atoi(v)
 		return n, nil
 	}
-	return 0, fmt.Errorf("%w: rotate must be 0, 90, 180 or 270", ErrInvalid)
+	return 0, fmt.Errorf("%w: rotation must be 0, 90, 180, or 270, got %s", ErrInvalid, v)
 }
 
 // ParseDPR accepts 1.00..=3.00 (up to two decimals) and returns hundredths.
 func ParseDPR(v string) (int, error) {
-	bad := fmt.Errorf("%w: dpr must be between 1.0 and 3.0", ErrInvalid)
+	bad := fmt.Errorf("%w: dpr must be between 1.0 and 3.0, got '%s'", ErrInvalid, v)
 	whole, frac, hasDot := strings.Cut(v, ".")
 	if whole == "" || !allDigits(whole) || len(whole) > 2 {
 		return 0, bad
@@ -176,21 +176,21 @@ func ParseFlip(v string) (Flip, error) {
 	case "hv", "vh", "both":
 		return "hv", nil
 	}
-	return "", fmt.Errorf("%w: flip must be h, v or hv", ErrInvalid)
+	return "", fmt.Errorf("%w: unsupported flip mode: '%s' (use h, v, or hv)", ErrInvalid, v)
 }
 
 // ParseColour accepts 3 or 6 hex digits, optionally with a leading '#'.
-// Returns lowercase 6-digit hex, the form murklet uses.
-func ParseColour(v string) (string, error) {
+// Returns lowercase 6-digit hex, the form murklet uses. name labels the error.
+func ParseColour(name, v string) (string, error) {
 	h := strings.TrimPrefix(v, "#")
 	if len(h) == 3 {
 		h = string([]byte{h[0], h[0], h[1], h[1], h[2], h[2]})
 	}
 	if len(h) != 6 {
-		return "", fmt.Errorf("%w: colour must be 3 or 6 hex digits", ErrInvalid)
+		return "", fmt.Errorf("%w: %s must be 3- or 6-digit RGB hex, got '%s'", ErrInvalid, name, v)
 	}
 	if _, err := strconv.ParseUint(h, 16, 32); err != nil {
-		return "", fmt.Errorf("%w: colour must be hex", ErrInvalid)
+		return "", fmt.Errorf("%w: %s must be 3- or 6-digit RGB hex, got '%s'", ErrInvalid, name, v)
 	}
 	return strings.ToLower(h), nil
 }

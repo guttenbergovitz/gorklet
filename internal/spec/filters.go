@@ -109,41 +109,41 @@ func parseFilters(q url.Values, base Filters) (Filters, error) {
 		}
 	}
 	if v, ok := get("blur"); ok {
-		if f.Blur, err = parseSigma("blur", v, 5, 200); err != nil {
+		if f.Blur, err = parseSigma("blur", v, 5, 200, "0.5 and 20.0"); err != nil {
 			return f, err
 		}
 	}
 	if v, ok := get("sharpen"); ok {
-		if f.Sharpen, err = parseSigma("sharpen", v, 5, 100); err != nil {
+		if f.Sharpen, err = parseSigma("sharpen", v, 5, 100, "0.5 and 10.0"); err != nil {
 			return f, err
 		}
 	}
 	if v, ok := get("brightness"); ok {
-		if f.Brightness, err = parseRange("brightness", v, -100, 100); err != nil {
+		if f.Brightness, err = parseRange("brightness", "brightness", v, -100, 100); err != nil {
 			return f, err
 		}
 	}
 	if v, ok := get("contrast"); ok {
-		if f.Contrast, err = parseRange("contrast", v, -100, 100); err != nil {
+		if f.Contrast, err = parseRange("contrast", "contrast", v, -100, 100); err != nil {
 			return f, err
 		}
 	}
 	if v, ok := get("saturation"); ok {
-		if f.Saturation, err = parseRange("saturation", v, -100, 100); err != nil {
+		if f.Saturation, err = parseRange("saturation", "saturation", v, -100, 100); err != nil {
 			return f, err
 		}
 	}
 	if v, ok := get("hue"); ok {
-		n, perr := strconv.Atoi(v)
-		if perr != nil || n < -360 || n > 360 {
-			return f, fmt.Errorf("%w: hue must be an integer between -360 and 360, got %q", ErrInvalid, v)
+		n, herr := parseRange("hue", "hue rotation", v, -360, 360)
+		if herr != nil {
+			return f, herr
 		}
 		f.Hue = ((n % 360) + 360) % 360
 	}
 	if v, ok := get("gamma"); ok {
 		t, gerr := parseTenths(v)
 		if gerr != nil || t < 2 || t > 50 {
-			return f, fmt.Errorf("%w: gamma must be between 0.2 and 5.0, got %q", ErrInvalid, v)
+			return f, fmt.Errorf("%w: gamma must be between 0.2 and 5.0, got '%s'", ErrInvalid, v)
 		}
 		if t == 10 {
 			t = 0
@@ -157,48 +157,51 @@ func parseFilters(q url.Values, base Filters) (Filters, error) {
 		case "false":
 			f.Sepia = 0
 		default:
-			if f.Sepia, err = parseRange("sepia", v, 0, 100); err != nil {
+			if n, serr := strconv.Atoi(v); serr != nil || n < 0 || n > 100 {
+				return f, fmt.Errorf("%w: sepia must be between 0 and 100 (or true/false), got '%s'", ErrInvalid, v)
+			}
+			if f.Sepia, err = parseRange("sepia", "sepia", v, 0, 100); err != nil {
 				return f, err
 			}
 		}
 	}
 	if v, ok := get("tint"); ok {
-		c, cerr := ParseColour(v)
+		c, cerr := ParseColour("tint", v)
 		if cerr != nil {
-			return f, fmt.Errorf("%w: tint must be a hex colour, got %q", ErrInvalid, v)
+			return f, cerr
 		}
 		f.Tint = c
 	}
 	if v, ok := get("duotone"); ok {
 		dark, light, found := strings.Cut(v, ":")
 		if !found {
-			return f, fmt.Errorf("%w: duotone must be <dark_hex>:<light_hex>, got %q", ErrInvalid, v)
+			return f, fmt.Errorf("%w: duotone must be '<dark_hex>:<light_hex>' RGB hex pair, got '%s'", ErrInvalid, v)
 		}
-		d, derr := ParseColour(dark)
-		l, lerr := ParseColour(light)
+		d, derr := ParseColour("duotone", dark)
+		l, lerr := ParseColour("duotone", light)
 		if derr != nil || lerr != nil {
-			return f, fmt.Errorf("%w: duotone must be <dark_hex>:<light_hex>, got %q", ErrInvalid, v)
+			return f, fmt.Errorf("%w: duotone must be '<dark_hex>:<light_hex>' RGB hex pair, got '%s'", ErrInvalid, v)
 		}
 		f.DuoDark, f.DuoLight = d, l
 	}
 	if v, ok := get("posterize"); ok {
-		if f.Posterize, err = parseRange("posterize", v, 2, 16); err != nil {
+		if f.Posterize, err = parseRange("posterize", "posterize levels", v, 2, 16); err != nil {
 			return f, err
 		}
 	}
 	if v, ok := get("threshold"); ok {
-		if f.Threshold, err = parseRange("threshold", v, 0, 255); err != nil {
+		if f.Threshold, err = parseRangeQuery("threshold", v, 0, 255); err != nil {
 			return f, err
 		}
 		f.HasThreshold = true
 	}
 	if v, ok := get("pixelate"); ok {
-		if f.Pixelate, err = parseRange("pixelate", v, 2, 64); err != nil {
+		if f.Pixelate, err = parseRange("pixelate", "pixelate block size", v, 2, 64); err != nil {
 			return f, err
 		}
 	}
 	if v, ok := get("vignette"); ok {
-		if f.Vignette, err = parseRange("vignette", v, 0, 100); err != nil {
+		if f.Vignette, err = parseRange("vignette", "vignette strength", v, 0, 100); err != nil {
 			return f, err
 		}
 	}
@@ -212,23 +215,39 @@ func parseBool(name, v string) (bool, error) {
 	case "false", "0":
 		return false, nil
 	}
-	return false, fmt.Errorf("%w: %s must be true, false, 1, or 0, got %q", ErrInvalid, name, v)
+	return false, fmt.Errorf("%w: query parameter '%s' must be true, false, 1, or 0, got '%s'", ErrInvalid, name, v)
 }
 
-func parseRange(name, v string, lo, hi int) (int, error) {
+// parseRange reads an integer in [lo, hi], with murklet's two wordings. A value
+// that is not an integer is a query-parameter error that names the key. An
+// integer out of range is reported against the parameter's label.
+func parseRange(key, label, v string, lo, hi int) (int, error) {
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		return 0, fmt.Errorf("%w: query parameter '%s' must be an integer between %d and %d, got '%s'", ErrInvalid, key, lo, hi, v)
+	}
+	if n < lo || n > hi {
+		return 0, fmt.Errorf("%w: %s must be between %d and %d, got %s", ErrInvalid, label, lo, hi, v)
+	}
+	return n, nil
+}
+
+// parseRangeQuery reads an integer in [lo, hi] reported entirely as a query
+// parameter error, which is how murklet reports threshold.
+func parseRangeQuery(key, v string, lo, hi int) (int, error) {
 	n, err := strconv.Atoi(v)
 	if err != nil || n < lo || n > hi {
-		return 0, fmt.Errorf("%w: %s must be an integer between %d and %d, got %q", ErrInvalid, name, lo, hi, v)
+		return 0, fmt.Errorf("%w: query parameter '%s' must be an integer between %d and %d, got '%s'", ErrInvalid, key, lo, hi, v)
 	}
 	return n, nil
 }
 
 // parseSigma parses a decimal with at most one fractional digit into tenths
 // and checks it against [lo, hi] tenths.
-func parseSigma(name, v string, lo, hi int) (int, error) {
+func parseSigma(name, v string, lo, hi int, bounds string) (int, error) {
 	t, err := parseTenths(v)
 	if err != nil || t < lo || t > hi {
-		return 0, fmt.Errorf("%w: %s out of range, got %q", ErrInvalid, name, v)
+		return 0, fmt.Errorf("%w: %s sigma must be between %s, got '%s'", ErrInvalid, name, bounds, v)
 	}
 	return t, nil
 }
