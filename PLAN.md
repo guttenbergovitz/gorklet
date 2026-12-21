@@ -32,7 +32,7 @@
 
 **Znane odstępstwa (otwarte):**
 - Resampling obrazów z częściową alfą różni się od murklet (PSNR ok. 20–30 dB, bez wizualnej różnicy w testach). Premnażanie nie jest przyczyną (sprawdzone, pogarsza nearest). Wymaga porównania z semantyką `fast_image_resize`.
-- EXIF orientation tylko dla JPEG (PNG eXIf i WebP EXIF nie są czytane).
+- EXIF orientation: JPEG, PNG (`eXIf` tylko przed pierwszym IDAT) i WebP (tylko pliki VP8X), zgodnie z murklet. Zrobione w gork-s9j.
 - Klucz cache nie zawiera wersji implementacji: po zmianie kodu stare warianty z dysku mogą zostać zwrócone. Murklet ma `CANONICAL_SPEC_VERSION`; trzeba dodać wersję implementacji albo czyścić cache przy zmianie.
 
 **Nie zrobione (kolejność):**

@@ -10,3 +10,5 @@ Decisions for gorklet, a Go implementation of murklet (see ../../PLAN.md).
 | [0004](0004-toml-configuration-and-secrets.md) | Strict TOML configuration; secrets from the environment | Accepted |
 | [0005](0005-prometheus-without-client-library.md) | Prometheus metrics without client_golang | Accepted |
 | [0006](0006-cache-versioning.md) | Cache identity and implementation versioning | Proposed |
+
+New decisions start from [0000-template.md](0000-template.md). Number them in order; change status rather than deleting a record.
