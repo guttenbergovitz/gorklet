@@ -7,6 +7,25 @@ All notable changes to this project are documented here. The format follows
 Before 1.0.0, minor versions may change configuration and behaviour. Parity with
 murklet is the compatibility target, and every known difference is listed in PLAN.md.
 
+## [0.1.2] - 2026-12-21
+
+### Fixed
+
+- Output size is bounded by `limits.max_decoded_pixels`. Aspect-ratio outputs used to be
+  unbounded, so a tall source with a large `w` could allocate gigabytes. Such requests now
+  return 413.
+- `limits.max_source_dimension` is enforced on each source axis, as in murklet. It was
+  defined but not checked.
+- An empty `w` or `h` keeps the base value, so `preset=…&w=` keeps the preset's width, as in murklet.
+- Animated GIF first frames are placed on the logical screen at the frame's offset, as in murklet.
+- Upstream error text no longer carries the query string, which can hold a signed CDN token, into logs.
+- CI: govulncheck is pinned to v1.11.0. v1.1.4 crashes on Go 1.27, which had failed CI on `develop`.
+
+### Changed
+
+- Output pixel guard is a deliberate difference from murklet, which does not bound the output
+  size. See PLAN.md.
+
 ## [0.1.1] - 2026-12-21
 
 ### Added
@@ -61,5 +80,6 @@ First release. A Go implementation of murklet's HTTP contract and cache layout.
 - Resampling is scalar Go without SIMD, so it is slower than murklet's SIMD resize.
 - Animated resize is not implemented (murklet does not implement it either; see ADR 0001).
 
+[0.1.2]: https://github.com/guttenbergovitz/gorklet/releases/tag/v0.1.2
 [0.1.1]: https://github.com/guttenbergovitz/gorklet/releases/tag/v0.1.1
 [0.1.0]: https://github.com/guttenbergovitz/gorklet/releases/tag/v0.1.0
