@@ -1,0 +1,33 @@
+# Shared fixture: murklet explain and gorklet's golden test read this file.
+[origins.local]
+enabled = true
+root = "."
+
+[watermarks]
+brand = "testdata/brand.png"
+
+[presets.thumb]
+width = 300
+format = "webp"
+
+[presets.hero]
+width = 800
+height = 400
+fit = "cover"
+gravity = "fp:0.3:0.4"
+rotate = 90
+dpr = "2.0"
+bg = "ffffff"
+
+[presets.mono]
+width = 200
+grayscale = true
+blur = "1.5"
+tint = "1a73e8"
+
+[presets.branded]
+width = 400
+wm = "brand"
+wm_pos = "se"
+wm_opacity = 60
+wm_scale = 25
