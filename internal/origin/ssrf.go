@@ -34,7 +34,8 @@ func NewHostAllowlist(entries []string) HostAllowlist {
 		}
 		if suffix, ok := strings.CutPrefix(t, "*."); ok {
 			s := strings.ToLower(suffix)
-			if s != "" && !strings.Contains(s, "*") {
+			// "*.com" would admit every .com host. Require at least two labels.
+			if strings.Contains(s, ".") && !strings.Contains(s, "*") && !strings.HasPrefix(s, ".") && !strings.HasSuffix(s, ".") {
 				a.suffixes = append(a.suffixes, s)
 			}
 		} else if !strings.Contains(t, "*") {
@@ -159,6 +160,10 @@ func isForbiddenIPv6(ip net.IP) bool {
 		return true
 	case s0 == 0x0064 && s1 == 0xff9b: // 64:ff9b::/32 NAT64
 		return true
+	case s0 == 0x2001 && s1 == 0x0000: // 2001::/32 Teredo: no legitimate origin uses it
+		return true
+	case s0 == 0x2002: // 2002::/16 6to4: the IPv4 is embedded in bytes 2-5
+		return isForbiddenIPv4(net.IP{ip[2], ip[3], ip[4], ip[5]}) // 4-byte form, not net.IPv4 (16 bytes)
 	}
 	return false
 }
