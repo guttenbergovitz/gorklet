@@ -12,6 +12,7 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 
+	"github.com/guttenbergovitz/gorklet/internal/origin"
 	"github.com/guttenbergovitz/gorklet/internal/spec"
 )
 
@@ -41,14 +42,24 @@ type Limits struct {
 }
 
 type Local struct {
-	Enabled bool        `toml:"enabled"`
-	Root    string      `toml:"root"`
-	Policy  LocalPolicy `toml:"policy"`
+	Enabled bool         `toml:"enabled"`
+	Root    string       `toml:"root"`
+	Policy  OriginPolicy `toml:"policy"`
 }
 
-// LocalPolicy restricts what requests to the local origin may do
-// (`[origins.local.policy]`). Zero values mean "no restriction", as in murklet.
-type LocalPolicy struct {
+// HTTP configures the allowlisted remote origin (`[origins.http]`), off by default.
+type HTTP struct {
+	Enabled            bool         `toml:"enabled"`
+	AllowedHosts       []string     `toml:"allowed_hosts"`
+	TimeoutSecs        int          `toml:"timeout_secs"`
+	ConnectTimeoutSecs int          `toml:"connect_timeout_secs"`
+	MaxRedirects       int          `toml:"max_redirects"`
+	Policy             OriginPolicy `toml:"policy"`
+}
+
+// OriginPolicy restricts what requests to one origin may do
+// (`[origins.<name>.policy]`). Zero values mean "no restriction", as in murklet.
+type OriginPolicy struct {
 	PresetsOnly        bool     `toml:"presets_only"`
 	AllowedPresets     []string `toml:"allowed_presets"`
 	AllowedFormats     []string `toml:"allowed_formats"`
@@ -59,6 +70,7 @@ type LocalPolicy struct {
 
 type Origins struct {
 	Local Local `toml:"local"`
+	HTTP  HTTP  `toml:"http"`
 }
 
 // Preset is a named transform (`[presets.<name>]`), with the same keys as murklet.
@@ -124,7 +136,7 @@ func Default() Config {
 		},
 		Cache:   Cache{Dir: "./cache", MaxEntryBytes: 50 << 20},
 		Limits:  Limits{MaxInputBytes: 50 << 20, MaxSourceDimension: 16384, MaxTargetDimension: 8192, MaxDecodedPixels: 50_000_000},
-		Origins: Origins{Local: Local{Enabled: true, Root: "./assets"}},
+		Origins: Origins{Local: Local{Enabled: true, Root: "./assets"}, HTTP: HTTP{TimeoutSecs: 15, ConnectTimeoutSecs: 5, MaxRedirects: 5}},
 	}
 }
 
@@ -183,13 +195,19 @@ func (c Config) Validate() error {
 		c.Limits.MaxTargetDimension <= 0 || c.Limits.MaxDecodedPixels <= 0 {
 		add("limits.* must all be > 0")
 	}
-	if !c.Origins.Local.Enabled {
-		add("origins.local is the only origin and must be enabled")
+	if !c.Origins.Local.Enabled && !c.Origins.HTTP.Enabled {
+		add("at least one origin (origins.local or origins.http) must be enabled")
 	}
 	if c.Origins.Local.Enabled && c.Origins.Local.Root == "" {
 		add("origins.local.root must not be empty")
 	}
-	c.validateLocalPolicy(add)
+	c.validateHTTP(add)
+	if c.Origins.Local.Enabled {
+		c.validatePolicy("origins.local", c.Origins.Local.Policy, add)
+	}
+	if c.Origins.HTTP.Enabled {
+		c.validatePolicy("origins.http", c.Origins.HTTP.Policy, add)
+	}
 	for name, p := range c.Presets {
 		if !presetName.MatchString(name) {
 			add("preset %q: name must match [a-zA-Z0-9_-]+", name)
@@ -220,31 +238,50 @@ func (c Config) Validate() error {
 	return errors.Join(errs...)
 }
 
-func (c Config) validateLocalPolicy(add func(string, ...any)) {
-	pol := c.Origins.Local.Policy
+func (c Config) validateHTTP(add func(string, ...any)) {
+	h := c.Origins.HTTP
+	if !h.Enabled {
+		return
+	}
+	if origin.NewHostAllowlist(h.AllowedHosts).Len() == 0 {
+		add("origins.http.allowed_hosts must contain at least one valid host when origins.http is enabled")
+	}
+	if h.TimeoutSecs <= 0 || h.ConnectTimeoutSecs <= 0 {
+		add("origins.http timeouts must be greater than zero")
+	}
+	if h.ConnectTimeoutSecs > h.TimeoutSecs {
+		add("origins.http.connect_timeout_secs must not exceed timeout_secs")
+	}
+	if h.MaxRedirects < 0 || h.MaxRedirects > 255 {
+		add("origins.http.max_redirects must be 0..=255")
+	}
+}
+
+// validatePolicy checks one origin's policy. label is the TOML path used in messages.
+func (c Config) validatePolicy(label string, pol OriginPolicy, add func(string, ...any)) {
 	for _, name := range pol.AllowedPresets {
 		if _, ok := c.Presets[name]; !ok {
-			add("origins.local.policy.allowed_presets references unknown preset %q", name)
+			add("%s.policy.allowed_presets references unknown preset %q", label, name)
 		}
 	}
 	if pol.PresetsOnly && len(c.Presets) == 0 {
-		add("origins.local.policy.presets_only is true, but no [presets.*] are configured")
+		add("%s.policy.presets_only is true, but no [presets.*] are configured", label)
 	}
 	for _, f := range pol.AllowedFormats {
 		if _, err := spec.ParseFormat(f); err != nil {
-			add("origins.local.policy.allowed_formats: %v", err)
+			add("%s.policy.allowed_formats: %v", label, err)
 		}
 	}
 	if m := pol.MaxTargetDimension; m != nil && (*m < 1 || *m > c.Limits.MaxTargetDimension) {
-		add("origins.local.policy.max_target_dimension must be 1..=%d", c.Limits.MaxTargetDimension)
+		add("%s.policy.max_target_dimension must be 1..=%d", label, c.Limits.MaxTargetDimension)
 	}
 	if pol.DefaultWatermark != "" {
 		if _, ok := c.Watermarks[pol.DefaultWatermark]; !ok {
-			add("origins.local.policy.default_watermark references undeclared watermark %q", pol.DefaultWatermark)
+			add("%s.policy.default_watermark references undeclared watermark %q", label, pol.DefaultWatermark)
 		}
 	}
 	if cc := pol.CacheControl; cc != "" && (strings.TrimSpace(cc) == "" || !isASCIIOneLine(cc)) {
-		add("origins.local.policy.cache_control must be a non-empty single-line ASCII value")
+		add("%s.policy.cache_control must be a non-empty single-line ASCII value", label)
 	}
 }
 

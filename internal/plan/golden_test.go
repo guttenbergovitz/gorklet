@@ -32,6 +32,12 @@ func TestMurkletPolicyGolden(t *testing.T) {
 	runGolden(t, "testdata/murklet_policy_golden.tsv", loadFixture(t, "testdata/murklet-policy.toml"))
 }
 
+// TestMurkletHTTPGolden checks the remote origin: allowlist, IP-literal rules,
+// credentials, and the source-based origin choice, against murklet explain.
+func TestMurkletHTTPGolden(t *testing.T) {
+	runGolden(t, "testdata/murklet_http_golden.tsv", loadFixture(t, "testdata/murklet-http.toml"))
+}
+
 // TestMurkletPresetsOnlyGolden checks presets_only and the preset allowlist.
 func TestMurkletPresetsOnlyGolden(t *testing.T) {
 	runGolden(t, "testdata/murklet_presets_only_golden.tsv", loadFixture(t, "testdata/murklet-presets-only.toml"))
