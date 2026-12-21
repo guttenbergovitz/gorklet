@@ -7,6 +7,23 @@ All notable changes to this project are documented here. The format follows
 Before 1.0.0, minor versions may change configuration and behaviour. Parity with
 murklet is the compatibility target, and every known difference is listed in PLAN.md.
 
+## [0.1.1] - 2026-12-21
+
+### Added
+
+- Container image `ghcr.io/guttenbergovitz/gorklet`, for `linux/amd64` and `linux/arm64`.
+  Static binary on `gcr.io/distroless/static`, runs as UID 65532, about 6 MB. The Go build
+  cross-compiles for the target, so multi-arch builds do not run under emulation.
+- CI workflow: `task check` on every push to `develop`, `main` and `feature/**`, and on pull requests.
+- Container workflow: builds on every branch. Publishes from `develop`, `main` and `v*` tags,
+  with provenance and SBOM attached.
+- Dependabot for Go modules, GitHub Actions and Docker base images.
+- `LICENSE` (MIT).
+
+### Changed
+
+- `docs/benchmarks.md` records timings after the resampling port, with the load caveat.
+
 ## [0.1.0] - 2026-12-21
 
 First release. A Go implementation of murklet's HTTP contract and cache layout.
@@ -44,4 +61,5 @@ First release. A Go implementation of murklet's HTTP contract and cache layout.
 - Resampling is scalar Go without SIMD, so it is slower than murklet's SIMD resize.
 - Animated resize is not implemented (murklet does not implement it either; see ADR 0001).
 
+[0.1.1]: https://github.com/guttenbergovitz/gorklet/releases/tag/v0.1.1
 [0.1.0]: https://github.com/guttenbergovitz/gorklet/releases/tag/v0.1.0
