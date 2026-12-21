@@ -1,0 +1,19 @@
+version: "2"
+
+# Same linter set as umlaut, so the two projects are held to one bar.
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - errorlint
+    - gocritic
+    - noctx
+    - nilerr
+    - unparam
+    - contextcheck
+  settings:
+    govet:
+      enable:
+        - shadow
+  exclusions:
+    warn-unused: true

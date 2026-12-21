@@ -1,0 +1,109 @@
+version: "3"
+
+vars:
+  BASE_URL: '{{.BASE_URL | default "http://127.0.0.1:9876"}}'
+  VERSION:
+    sh: git describe --tags --always --dirty 2>/dev/null || echo dev
+  # Pinned so every run checks against the same vulnerability database format.
+  GOVULNCHECK: golang.org/x/vuln/cmd/govulncheck@v1.1.4
+  GOLANGCI_PKG: github.com/golangci/golangci-lint/v2/cmd/golangci-lint
+  GOLANGCI_VERSION: v2.16.0
+  GOLANGCI_NUMBER: 2.16.0
+
+tasks:
+  default:
+    cmds:
+      - task --list
+
+  test:
+    desc: Run unit and integration tests with the race detector
+    cmds:
+      - go test -race -count=1 ./...
+
+  test:shuffle:
+    desc: Run tests in random order to find order dependence; the seed is printed for replay
+    cmds:
+      - go test -race -count=1 -v -shuffle=on ./...
+
+  fmt:
+    desc: Fail if gofmt would change any file
+    cmds:
+      - test -z "$(gofmt -l .)"
+
+  vet:
+    desc: Run go vet
+    cmds:
+      - go vet ./...
+
+  tools:install:
+    desc: Install golangci-lint at the pinned version into GOBIN
+    cmds:
+      - go install {{.GOLANGCI_PKG}}@{{.GOLANGCI_VERSION}}
+
+  lint:
+    desc: Run golangci-lint (installed version must match the pinned one)
+    preconditions:
+      - sh: command -v golangci-lint
+        msg: "golangci-lint is not installed. Run: task tools:install (and put GOBIN on PATH)"
+      - sh: golangci-lint version | grep -q "version {{.GOLANGCI_NUMBER}} "
+        msg: "installed golangci-lint is not {{.GOLANGCI_VERSION}}. Run: task tools:install"
+    cmds:
+      - golangci-lint run ./...
+
+  vuln:
+    desc: Report known vulnerabilities that the code can reach
+    cmds:
+      - go run {{.GOVULNCHECK}} ./...
+
+  build:
+    desc: Build the gorklet binary into bin/
+    cmds:
+      - go build -trimpath -ldflags "-s -w -X main.version={{.VERSION}}" -o bin/gorklet ./cmd/gorklet
+
+  check:
+    desc: Run every quality gate (format, vet, lint, tests, vulnerabilities)
+    deps: [fmt, vet, lint, test, vuln]
+
+  smoke:
+    desc: Start gorklet from a temp config and check each output format, a preset, and traversal
+    cmds:
+      - |
+        set -eu
+        D=$(mktemp -d)
+        mkdir -p "$D/assets"
+        go run ./tools/mkpng "$D/assets/sample.png"
+        cat > "$D/gorklet.toml" <<TOML
+        [server]
+        bind = "127.0.0.1:9876"
+        [cache]
+        dir = "$D/cache"
+        [origins.local]
+        enabled = true
+        root = "$D/assets"
+        [presets.thumb]
+        width = 16
+        format = "webp"
+        TOML
+        if curl -sf {{.BASE_URL}}/healthz >/dev/null 2>&1; then
+          echo "port already serving at {{.BASE_URL}}: stop it first, smoke would test the wrong process"
+          exit 1
+        fi
+        go build -o "$D/gorklet" ./cmd/gorklet
+        "$D/gorklet" -config "$D/gorklet.toml" >"$D/log" 2>&1 &
+        PID=$!
+        trap 'kill $PID 2>/dev/null || true' EXIT
+        for _ in $(seq 50); do curl -sf {{.BASE_URL}}/healthz >/dev/null && break; sleep 0.1; done
+        curl -sf {{.BASE_URL}}/healthz >/dev/null
+        for f in jpg png gif webp avif; do
+          code=$(curl -s -o /dev/null -w "%{http_code}" "{{.BASE_URL}}/load?url=sample.png&w=16&f=$f")
+          echo "f=$f -> $code"
+          [ "$code" = "200" ]
+        done
+        ct=$(curl -s -o /dev/null -w "%{content_type}" "{{.BASE_URL}}/load?url=sample.png&preset=thumb")
+        echo "preset=thumb -> $ct"
+        [ "$ct" = "image/webp" ]
+        code=$(curl -s -o /dev/null -w "%{http_code}" "{{.BASE_URL}}/load?url=../x.png")
+        echo "traversal -> $code"
+        [ "$code" = "400" ]
+        curl -sf {{.BASE_URL}}/metrics | grep -q 'gorklet_load_requests_total{cache="miss",status="200"}'
+        echo "metrics -> ok"
