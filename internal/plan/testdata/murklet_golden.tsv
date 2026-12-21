@@ -54,3 +54,17 @@ url=sample.png&w=300&f=jpg&pixelate=1	DENIED	-	-
 url=sample.png&w=300&f=jpg&vignette=101	DENIED	-	-
 url=sample.png&w=300&f=jpg&brightness=-100&contrast=100&saturation=-100	ALLOWED	v1|f=jpeg|q=75|w=300|h=-|flt=auto|bri=-100|con=100|sat=-100	bd/36c861c104a25987d6748402ec7f5ad7fb7c47c432ae7720a00221e3830f4e44.jpg
 url=sample.png&w=300&f=jpg&flip=h&blur=1&sharpen=0.5&gamma=2.0	ALLOWED	v1|f=jpeg|q=75|w=300|h=-|flt=auto|flip=h|blur=10|sharp=5|gam=20	bd/ed4a63dd77a935914d0eb118ce9ffc05f7cf480c867ec8c3fee957b2f8acc5a0.jpg
+url=leather.jpg&w=300&f=jpg&wm=brand	ALLOWED	v1|f=jpeg|q=75|w=300|h=-|flt=auto|wm=brand:se:50:20	c6/eb6010a7bf39c049b5c6b1a02a92ea545fdd0147104e72ec4c2921d2018abc78.jpg
+url=leather.jpg&w=300&f=png&wm=logo-1&wm_pos=nw&wm_opacity=40&wm_scale=30	ALLOWED	v1|f=png|q=-|w=300|h=-|flt=auto|wm=logo-1:nw:40:30	c6/3e7d488926f7ba7574c45e256046cbb6300694278db6b56e0185348ccd994066.png
+url=leather.jpg&w=300&f=jpg&wm=brand&wm_pos=center	ALLOWED	v1|f=jpeg|q=75|w=300|h=-|flt=auto|wm=brand:center:50:20	c6/1ed072b0fb7804053e500b97434551a225abc76c7ccd195a3e7b4e05e561a7aa.jpg
+url=leather.jpg&w=300&f=jpg&wm=brand&wm_pos=fp:0.25:0.75	ALLOWED	v1|f=jpeg|q=75|w=300|h=-|flt=auto|wm=brand:fp:250:750:50:20	c6/0c54a5c0f82e0eb202392befb22bf58f523a6a6d4dbcc45da729ef40e5ed221b.jpg
+url=leather.jpg&w=300&f=jpg&wm=brand&wm_pos=ne&wm_scale=100	ALLOWED	v1|f=jpeg|q=75|w=300|h=-|flt=auto|wm=brand:ne:50:100	c6/38b2848f29a615c4487c13b947c394a7d9ea55203086593c94aa46fb1377b646.jpg
+url=leather.jpg&w=300&f=jpg&wm=brand&wm_opacity=1&wm_scale=5	ALLOWED	v1|f=jpeg|q=75|w=300|h=-|flt=auto|wm=brand:se:1:5	c6/186773a8f3da8ec5d27307668d3c943bb1d13540e0d8e285ae74f00c0ee612ff.jpg
+url=leather.jpg&w=300&f=jpg&wm=brand&wm_pos=sw&wm_scale=60&fit=cover&w=300&h=200	ALLOWED	v1|f=jpeg|q=75|w=300|h=200|flt=auto|fit=cover|wm=brand:sw:50:60	c6/8495edb4ed2f8b476756482618f6597c36881b247c22f3da9ccbdca4337f34d8.jpg
+url=leather.jpg&w=300&f=jpg&wm=brand&wm_pos=fp:0.5:0.5&grayscale=true	ALLOWED	v1|f=jpeg|q=75|w=300|h=-|flt=auto|gs=1|wm=brand:fp:500:500:50:20	c6/470c5bafa555fb3ebf2929bc06741a1387c1e94853ebd2a49f230f0476b7205d.jpg
+url=leather.jpg&w=300&f=jpg&wm_pos=nw	ALLOWED	v1|f=jpeg|q=75|w=300|h=-|flt=auto	c6/6d88d51205cdc95b7b50278a8c04110fb6eb671e56dcfce734c137f38834cd82.jpg
+url=leather.jpg&w=300&f=jpg&wm=nosuch	DENIED	-	-
+url=leather.jpg&w=300&f=jpg&wm=../etc	DENIED	-	-
+url=leather.jpg&w=300&f=jpg&wm=brand&wm_opacity=0	DENIED	-	-
+url=leather.jpg&w=300&f=jpg&wm=brand&wm_scale=4	DENIED	-	-
+url=leather.jpg&w=300&f=jpg&wm=brand&wm_pos=middle	DENIED	-	-

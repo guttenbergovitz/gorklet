@@ -21,6 +21,8 @@ func TestMurkletGolden(t *testing.T) {
 	defer func() { _ = f.Close() }()
 
 	cfg := config.Default()
+	// Watermark names declared in the murklet config that produced the golden rows.
+	cfg.Watermarks = map[string]string{"brand": "brand.png", "logo-1": "logo-1.png"}
 	sc := bufio.NewScanner(f)
 	rows := 0
 	for sc.Scan() {
