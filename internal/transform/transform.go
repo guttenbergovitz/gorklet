@@ -165,7 +165,7 @@ func encode(w *bytes.Buffer, img *image.NRGBA, s spec.Spec) error {
 		return gif.Encode(w, img, nil)
 	case spec.WebP:
 		// Lossless, as murklet writes it: its WebP encoder ignores quality.
-		opts, err := encoder.NewLosslessEncoderOptions(encoder.PresetDefault, 6)
+		opts, err := encoder.NewLosslessEncoderOptions(encoder.PresetDefault, 2) // effort 2: 2-5% larger than 6 on the corpus, ~2x faster, below murklet's size on all five files (docs/benchmarks.md)
 		if err != nil {
 			return fmt.Errorf("webp options: %w", err)
 		}
