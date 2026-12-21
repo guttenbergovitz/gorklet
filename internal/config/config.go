@@ -8,8 +8,11 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"strings"
 
 	"github.com/pelletier/go-toml/v2"
+
+	"github.com/guttenbergovitz/gorklet/internal/spec"
 )
 
 type Server struct {
@@ -38,8 +41,20 @@ type Limits struct {
 }
 
 type Local struct {
-	Enabled bool   `toml:"enabled"`
-	Root    string `toml:"root"`
+	Enabled bool        `toml:"enabled"`
+	Root    string      `toml:"root"`
+	Policy  LocalPolicy `toml:"policy"`
+}
+
+// LocalPolicy restricts what requests to the local origin may do
+// (`[origins.local.policy]`). Zero values mean "no restriction", as in murklet.
+type LocalPolicy struct {
+	PresetsOnly        bool     `toml:"presets_only"`
+	AllowedPresets     []string `toml:"allowed_presets"`
+	AllowedFormats     []string `toml:"allowed_formats"`
+	MaxTargetDimension *int     `toml:"max_target_dimension"`
+	DefaultWatermark   string   `toml:"default_watermark"`
+	CacheControl       string   `toml:"cache_control"`
 }
 
 type Origins struct {
@@ -174,6 +189,7 @@ func (c Config) Validate() error {
 	if c.Origins.Local.Enabled && c.Origins.Local.Root == "" {
 		add("origins.local.root must not be empty")
 	}
+	c.validateLocalPolicy(add)
 	for name, p := range c.Presets {
 		if !presetName.MatchString(name) {
 			add("preset %q: name must match [a-zA-Z0-9_-]+", name)
@@ -202,4 +218,41 @@ func (c Config) Validate() error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+func (c Config) validateLocalPolicy(add func(string, ...any)) {
+	pol := c.Origins.Local.Policy
+	for _, name := range pol.AllowedPresets {
+		if _, ok := c.Presets[name]; !ok {
+			add("origins.local.policy.allowed_presets references unknown preset %q", name)
+		}
+	}
+	if pol.PresetsOnly && len(c.Presets) == 0 {
+		add("origins.local.policy.presets_only is true, but no [presets.*] are configured")
+	}
+	for _, f := range pol.AllowedFormats {
+		if _, err := spec.ParseFormat(f); err != nil {
+			add("origins.local.policy.allowed_formats: %v", err)
+		}
+	}
+	if m := pol.MaxTargetDimension; m != nil && (*m < 1 || *m > c.Limits.MaxTargetDimension) {
+		add("origins.local.policy.max_target_dimension must be 1..=%d", c.Limits.MaxTargetDimension)
+	}
+	if pol.DefaultWatermark != "" {
+		if _, ok := c.Watermarks[pol.DefaultWatermark]; !ok {
+			add("origins.local.policy.default_watermark references undeclared watermark %q", pol.DefaultWatermark)
+		}
+	}
+	if cc := pol.CacheControl; cc != "" && (strings.TrimSpace(cc) == "" || !isASCIIOneLine(cc)) {
+		add("origins.local.policy.cache_control must be a non-empty single-line ASCII value")
+	}
+}
+
+func isASCIIOneLine(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 0x80 || s[i] == '\r' || s[i] == '\n' {
+			return false
+		}
+	}
+	return true
 }
