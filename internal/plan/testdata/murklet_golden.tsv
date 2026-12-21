@@ -1,0 +1,36 @@
+url=sample.png&w=400&f=webp	ALLOWED	v1|f=webp|q=75|w=400|h=-|flt=auto	bd/ccf09cd69661abcf853d14e478a7ac24f1d235d3e1bf86193ce4a4a67e4ffc09.webp
+url=a.png	ALLOWED	v1|f=jpeg|q=75|w=-|h=-|flt=auto	b7/b71ee772466dbd92d362b354910568dd19969039399259f828b6ae1d86cfd102.jpg
+url=a.png&w=800&f=png&q=30	ALLOWED	v1|f=png|q=-|w=800|h=-|flt=auto	b7/55b67fe1954e21e520362ab9cf84168e1383135f17c00a93b988cf29b627429a.png
+url=a.png&h=300&f=jpg	ALLOWED	v1|f=jpeg|q=75|w=-|h=300|flt=auto	b7/0f0793e66dbae972dd0d273f9307e9fcbb12db9617053c74e538151838139b42.jpg
+url=a.png&w=640&h=480&f=jpg&filter=lanczos	ALLOWED	v1|f=jpeg|q=75|w=640|h=480|flt=lanczos	b7/ad11740f684134859a302ce94dae5f3783e41b08fcadea88128ef024c2efc5d0.jpg
+url=a.png&w=100&h=0&f=avif&q=50	ALLOWED	v1|f=avif|q=50|w=100|h=-|flt=auto	b7/bd72da3a6070f25d0755e385ea6df63b005d1fc2329e23b363372797ba2cd3aa.avif
+url=a.png&f=gif	ALLOWED	v1|f=gif|q=-|w=-|h=-|flt=auto	b7/b5b27b0ae6220364e3a3c5b007b44df24163c59175d576b477e02c876b8b4e4f.gif
+url=a.png&w=0&h=0	ALLOWED	v1|f=jpeg|q=75|w=-|h=-|flt=auto	b7/b71ee772466dbd92d362b354910568dd19969039399259f828b6ae1d86cfd102.jpg
+url=media/x.png&w=8192&h=8192&f=webp&q=100	ALLOWED	v1|f=webp|q=100|w=8192|h=8192|flt=auto	45/7e9460c377f39d77dbb6c42e6dc527dba93cc65574a57b0b6dcd21104c03392b.webp
+url=a.png&filter=catmullrom&f=PNG	ALLOWED	v1|f=png|q=-|w=-|h=-|flt=catmullrom	b7/2def1d898ada39c0d91698eae25f9c7de6cc6ac22fd26063d4040229c68332ce.png
+url=a.png&f=JPEG&q=1&w=1	ALLOWED	v1|f=jpeg|q=1|w=1|h=-|flt=auto	b7/7fad94744f3c2b5bbdbcb7ff0ddf0708bf9189b3c8ae94d5f39764079454819c.jpg
+url=a.png&w=1&h=8192&f=avif&q=100	ALLOWED	v1|f=avif|q=100|w=1|h=8192|flt=auto	b7/2641aa9091f4162dec27c9fd6e9b859aaa40dd5ea14e24008a9e03bc47bfd64d.avif
+url=a.png&w=300&h=200&fit=contain&f=jpg	ALLOWED	v1|f=jpeg|q=75|w=300|h=200|flt=auto|fit=contain	b7/ad83ccb50bb9676b9b12349428be641f9abb1c71ea637c85131341312f1c883d.jpg
+url=a.png&w=300&h=200&fit=cover&gravity=nw&f=jpg	ALLOWED	v1|f=jpeg|q=75|w=300|h=200|flt=auto|fit=cover|g=nw	b7/b5d0388f29b58bf7f19bd1fb16056556c39a1dc6abb8d3c674230565bfc5a19a.jpg
+url=a.png&w=300&h=200&fit=cover&gravity=fp:0.35:0.2&f=avif	ALLOWED	v1|f=avif|q=75|w=300|h=200|flt=auto|fit=cover|g=fp:350:200	b7/d6705c027e669a1045235136c5ead93c48a265551fe3664d4a7fc8d17d7f4b0d.avif
+url=a.png&w=300&h=200&fit=cover&gravity=center	ALLOWED	v1|f=jpeg|q=75|w=300|h=200|flt=auto|fit=cover	b7/8ab47ea3f4f311a46c851a91a958ec39a737a98f03d17f07cb02607ea09aaad6.jpg
+url=a.png&w=300&h=200&fit=scale-down&f=webp	ALLOWED	v1|f=webp|q=75|w=300|h=200|flt=auto|fit=scale-down	b7/ebe6991f6d30b9f683f0255b1c757fc98db74f188c96fb5714dfb2d9997126c2.webp
+url=a.png&w=300&h=200&fit=scale_down	ALLOWED	v1|f=jpeg|q=75|w=300|h=200|flt=auto|fit=scale-down	b7/933a06364fe7e3b8b932c3971927d486585fa8b4b295d5ba7585227690006ff7.jpg
+url=a.png&w=200&dpr=2&f=png	ALLOWED	v1|f=png|q=-|w=400|h=-|flt=auto	b7/259db019ed2780945c153b5d287653872ad1b50defbd356e3f5c8137251e7d03.png
+url=a.png&w=200&h=100&dpr=2.5&f=png	ALLOWED	v1|f=png|q=-|w=500|h=250|flt=auto	b7/878eb46209595521f58135c2fdd9986e1301f352250232b1a1b5a3838200f48b.png
+url=a.png&rotate=90&f=png	ALLOWED	v1|f=png|q=-|w=-|h=-|flt=auto|rot=90	b7/eb91cb3493d984f1e083baf8599c9346d4785ec7204748bc53d5c6f93f933a54.png
+url=a.png&rotate=180&flip=hv&f=png	ALLOWED	v1|f=png|q=-|w=-|h=-|flt=auto|rot=180|flip=hv	b7/5cde9bf999a90060c6aa26a46ff281eee8c21706410ec5b8f09e99e26a81ea6b.png
+url=a.png&bg=fff&f=jpg	ALLOWED	v1|f=jpeg|q=75|w=-|h=-|flt=auto|bg=ffffff	b7/e2a573e3e369a3a21b763f34e407e847acdb142b4f0b1279b007816588cdd5f3.jpg
+url=a.png&bg=#ABC&f=jpg	ALLOWED	v1|f=jpeg|q=75|w=-|h=-|flt=auto|bg=aabbcc	b7/b5997bc5cb929e2b0538278bd5606ba706f3f0fe16903cb79d6a15cd4c20bfa4.jpg
+url=a.png&bg=f5f5f5&f=png	ALLOWED	v1|f=png|q=-|w=-|h=-|flt=auto|bg=f5f5f5	b7/afa8c15be63d518f158798df80cca478866fb530d30bd01ac69c533c2117ddb5.png
+url=a.png&gravity=ce&fit=cover&w=10&h=10	ALLOWED	v1|f=jpeg|q=75|w=10|h=10|flt=auto|fit=cover	b7/f9fd7cf37a45b881b034757f82040138f1ee15d2b6803c77c5c218aab198d4fc.jpg
+url=a.png&fit=cover&gravity=fp:1:0.5&w=10&h=10	ALLOWED	v1|f=jpeg|q=75|w=10|h=10|flt=auto|fit=cover|g=fp:1000:500	b7/32c9f9dd9856126d2f02f10ed2bed793d1461b3b45b598b802d0059cb4aaa949.jpg
+url=a.png&flip=vh&f=gif	ALLOWED	v1|f=gif|q=-|w=-|h=-|flt=auto|flip=hv	b7/b41e24d5eb1f345633605fdd8b2345f2cfb9f661b8aaa9cd5a2ea9bdd575f2ff.gif
+url=a.png&dpr=0.5	DENIED		
+url=a.png&rotate=45	DENIED		
+url=a.png&fit=stretch	DENIED		
+url=a.png&gravity=xx	DENIED		
+url=a.png&flip=x	DENIED		
+url=a.png&bg=zz	DENIED		
+url=a.png&dpr=3.5&w=100	DENIED		
+url=a.png&w=5000&dpr=2	DENIED		

@@ -1,0 +1,63 @@
+package plan
+
+import (
+	"bufio"
+	"net/url"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/guttenbergovitz/gorklet/internal/config"
+)
+
+// TestMurkletGolden checks that canonical forms and cache paths match rows
+// produced by `murklet explain` (testdata/murklet_golden.tsv). Columns:
+// query, decision, canonical, cache path. Regenerate by running murklet explain.
+func TestMurkletGolden(t *testing.T) {
+	f, err := os.Open("testdata/murklet_golden.tsv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+
+	cfg := config.Default()
+	sc := bufio.NewScanner(f)
+	rows := 0
+	for sc.Scan() {
+		cols := strings.Split(sc.Text(), "\t")
+		if len(cols) != 4 {
+			t.Fatalf("bad row: %q", sc.Text())
+		}
+		query, decision, canon, path := cols[0], cols[1], cols[2], cols[3]
+		q, err := url.ParseQuery(query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := Resolve(cfg, q, "")
+		if decision != "ALLOWED" {
+			if err == nil {
+				t.Errorf("%s: murklet denies, gorklet allows", query)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("%s: gorklet denies: %v", query, err)
+			continue
+		}
+		if got := p.Spec.Canonical(); got != canon {
+			t.Errorf("%s:\n  canonical got  %s\n  canonical want %s", query, got, canon)
+		}
+		want := path
+		got := p.Key.ShardDir() + "/" + p.Key.FileName()
+		if got != want {
+			t.Errorf("%s:\n  path got  %s\n  path want %s", query, got, want)
+		}
+		rows++
+	}
+	if err := sc.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if rows == 0 {
+		t.Fatal("no rows checked")
+	}
+}
