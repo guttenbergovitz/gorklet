@@ -23,7 +23,23 @@ func TestMurkletGolden(t *testing.T) {
 // TestMurkletPresetsGolden runs the same comparison against the shared presets
 // fixture, which murklet explain also reads.
 func TestMurkletPresetsGolden(t *testing.T) {
-	data, err := os.ReadFile("testdata/murklet-presets.toml")
+	runGolden(t, "testdata/murklet_presets_golden.tsv", loadFixture(t, "testdata/murklet-presets.toml"))
+}
+
+// TestMurkletPolicyGolden checks origin policy decisions (allowed formats,
+// dimension cap, default watermark) against murklet explain.
+func TestMurkletPolicyGolden(t *testing.T) {
+	runGolden(t, "testdata/murklet_policy_golden.tsv", loadFixture(t, "testdata/murklet-policy.toml"))
+}
+
+// TestMurkletPresetsOnlyGolden checks presets_only and the preset allowlist.
+func TestMurkletPresetsOnlyGolden(t *testing.T) {
+	runGolden(t, "testdata/murklet_presets_only_golden.tsv", loadFixture(t, "testdata/murklet-presets-only.toml"))
+}
+
+func loadFixture(t *testing.T, file string) config.Config {
+	t.Helper()
+	data, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +47,7 @@ func TestMurkletPresetsGolden(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	runGolden(t, "testdata/murklet_presets_golden.tsv", cfg)
+	return cfg
 }
 
 func runGolden(t *testing.T, file string, cfg config.Config) {

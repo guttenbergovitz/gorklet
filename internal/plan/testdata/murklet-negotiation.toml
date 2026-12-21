@@ -1,0 +1,10 @@
+# Shared fixture: Accept negotiation constrained by allowed_formats.
+[server]
+accept_negotiation = true
+
+[origins.local]
+enabled = true
+root = "."
+
+[origins.local.policy]
+allowed_formats = ["jpeg", "webp"]

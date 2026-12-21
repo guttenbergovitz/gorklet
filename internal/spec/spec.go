@@ -165,13 +165,19 @@ func ParseFilter(v string) (string, error) {
 	return v, nil
 }
 
+// dim parses a width or height with murklet's wording: a syntax error names the
+// accepted range, and a number above maxDim reports the axis and the value.
 func dim(v, name string, maxDim int) (int, error) {
 	if v == "" {
 		return 0, nil
 	}
+	axis := map[string]string{"w": "width", "h": "height"}[name]
 	n, err := strconv.Atoi(v)
-	if err != nil || n < 0 || n > maxDim {
-		return 0, fmt.Errorf("%w: %s must be an integer in 0..=%d", ErrInvalid, name, maxDim)
+	if err != nil || n < 0 {
+		return 0, fmt.Errorf("%w: %s must be an integer between 0 and %d, got '%s'", ErrInvalid, axis, maxDim, v)
+	}
+	if n > maxDim {
+		return 0, fmt.Errorf("%w: %s must be between 1 and %d, got %d", ErrInvalid, axis, maxDim, n)
 	}
 	return n, nil
 }

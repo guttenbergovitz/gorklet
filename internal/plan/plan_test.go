@@ -13,7 +13,7 @@ func TestNegotiate(t *testing.T) {
 		"image/png,image/jpeg":       "jpeg", // equal weight: AVIF > WebP > JPEG > PNG
 	}
 	for accept, want := range cases {
-		if got := string(Negotiate(accept)); got != want {
+		if got := string(Negotiate(accept, nil)); got != want {
 			t.Errorf("Negotiate(%q) = %s, want %s", accept, got, want)
 		}
 	}

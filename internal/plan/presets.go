@@ -13,7 +13,7 @@ import (
 // (hundredths). The preset goes through the same parser as request
 // parameters, so a preset and the equivalent query validate identically.
 // dpr is returned apart so the query can override it, as murklet does.
-func presetSpec(cfg config.Config, pr config.Preset) (spec.Spec, int, error) {
+func presetSpec(cfg config.Config, pr config.Preset, maxDim int) (spec.Spec, int, error) {
 	v := presetValues(pr)
 	if name := v.Get("wm"); name != "" {
 		if _, ok := cfg.Watermarks[name]; !ok {
@@ -27,7 +27,7 @@ func presetSpec(cfg config.Config, pr config.Preset) (spec.Spec, int, error) {
 			return spec.Default(), 100, err
 		}
 	}
-	s, err := spec.Parse(v, spec.Default(), cfg.Limits.MaxTargetDimension, 100)
+	s, err := spec.Parse(v, spec.Default(), maxDim, 100)
 	return s, dpr, err
 }
 
@@ -35,7 +35,7 @@ func presetSpec(cfg config.Config, pr config.Preset) (spec.Spec, int, error) {
 // server instead of failing at request time.
 func ValidatePresets(cfg config.Config) error {
 	for name, pr := range cfg.Presets {
-		if _, _, err := presetSpec(cfg, pr); err != nil {
+		if _, _, err := presetSpec(cfg, pr, cfg.Limits.MaxTargetDimension); err != nil {
 			return fmt.Errorf("preset %q: %w", name, err)
 		}
 	}

@@ -1,0 +1,24 @@
+# Shared fixture: local origin policy. murklet explain and gorklet's golden test read it.
+[origins.local]
+enabled = true
+root = "."
+
+[origins.local.policy]
+allowed_formats = ["jpeg", "webp", "png"]
+max_target_dimension = 500
+default_watermark = "brand"
+cache_control = "public, max-age=120"
+
+[watermarks]
+brand = "testdata/brand.png"
+
+[presets.thumb]
+width = 300
+
+[presets.card]
+width = 200
+format = "png"
+
+[presets.avifpre]
+width = 100
+format = "avif"

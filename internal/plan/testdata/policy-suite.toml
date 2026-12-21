@@ -1,0 +1,61 @@
+# Offline policy suite for murklet-policy.toml. Runs under both
+#   murklet test-policy policy-suite.toml murklet-policy.toml
+#   gorklet test-policy policy-suite.toml murklet-policy.toml
+# from the repository root.
+
+[[case]]
+name = "jpeg within allowed formats keeps the policy default watermark"
+request = "/load?url=leather.jpg&w=300&f=jpg"
+expect = "allow"
+origin = "local"
+format = "jpeg"
+width = 300
+watermark = "brand"
+
+[[case]]
+name = "explicit watermark position overrides the policy default"
+request = "/load?url=leather.jpg&w=300&f=jpg&wm=brand&wm_pos=nw"
+expect = "allow"
+watermark = "brand"
+
+[[case]]
+name = "format outside allowed_formats is denied"
+request = "/load?url=leather.jpg&w=300&f=avif"
+expect = "deny"
+reason_contains = "not permitted"
+
+[[case]]
+name = "width above max_target_dimension is denied"
+request = "/load?url=leather.jpg&w=900&f=png"
+expect = "deny"
+reason_contains = "width"
+
+[[case]]
+name = "width at the policy cap is allowed"
+request = "/load?url=leather.jpg&w=500&f=png"
+expect = "allow"
+format = "png"
+width = 500
+
+[[case]]
+name = "preset resolves with its own size"
+request = "/load?url=leather.jpg&preset=thumb"
+expect = "allow"
+preset = "thumb"
+width = 300
+
+[[case]]
+name = "preset with a forbidden format is denied"
+request = "/load?url=leather.jpg&preset=avifpre"
+expect = "deny"
+reason_contains = "not permitted"
+
+[[case]]
+name = "path traversal is denied before any policy decision"
+request = "/load?url=../etc/passwd&w=100"
+expect = "deny"
+
+[[case]]
+name = "remote origin is denied while disabled"
+request = "/load?url=https://untrusted.example.com/a.png&w=100"
+expect = "deny"

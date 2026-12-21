@@ -106,7 +106,7 @@ func (s *Server) load(w http.ResponseWriter, r *http.Request) {
 	etag := etagOf(data)
 	h := w.Header()
 	h.Set("ETag", etag)
-	h.Set("Cache-Control", s.cfg.Server.CacheControl)
+	h.Set("Cache-Control", p.CacheControl)
 	h.Set("X-Cache", map[string]string{"hit": "HIT", "miss": "MISS", "coalesced": "MISS"}[cacheLabel])
 	if p.Negotiated {
 		h.Set("Vary", "Accept")
@@ -242,7 +242,7 @@ func statusLabel(code int) string {
 // errStatus maps a plan error to an HTTP status.
 func errStatus(err error) int {
 	switch {
-	case errors.Is(err, plan.ErrRemoteDisabled):
+	case errors.Is(err, plan.ErrRemoteDisabled), errors.Is(err, plan.ErrForbidden):
 		return http.StatusForbidden
 	case errors.Is(err, origin.ErrInvalidPath), errors.Is(err, spec.ErrInvalid):
 		return http.StatusBadRequest

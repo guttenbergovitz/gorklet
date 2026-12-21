@@ -89,7 +89,7 @@ func runExplain(args []string) int {
 
 func deniedStatus(err error) int {
 	switch {
-	case errors.Is(err, plan.ErrRemoteDisabled):
+	case errors.Is(err, plan.ErrRemoteDisabled), errors.Is(err, plan.ErrForbidden):
 		return 403
 	case errors.Is(err, spec.ErrInvalid):
 		return 400

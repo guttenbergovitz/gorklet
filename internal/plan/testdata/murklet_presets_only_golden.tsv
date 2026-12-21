@@ -1,0 +1,6 @@
+url=leather.jpg&preset=thumb	ALLOWED	v1|f=jpeg|q=75|w=300|h=-|flt=auto	c6/6d88d51205cdc95b7b50278a8c04110fb6eb671e56dcfce734c137f38834cd82.jpg
+url=leather.jpg&preset=thumb&q=50	DENIED	-	-
+url=leather.jpg&w=300	DENIED	-	-
+url=leather.jpg&preset=card	DENIED	-	-
+url=leather.jpg&preset=thumb&wm=	ALLOWED	v1|f=jpeg|q=75|w=300|h=-|flt=auto	c6/6d88d51205cdc95b7b50278a8c04110fb6eb671e56dcfce734c137f38834cd82.jpg
+url=leather.jpg	DENIED	-	-
