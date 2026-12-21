@@ -40,14 +40,14 @@ func parseWatermark(q url.Values, base *WatermarkSpec) (*WatermarkSpec, error) {
 		w.Pos = g
 	}
 	if v := q.Get("wm_opacity"); v != "" {
-		n, err := parseRange("wm_opacity", v, 1, 100)
+		n, err := parseRange("wm_opacity", "watermark opacity", v, 1, 100)
 		if err != nil {
 			return nil, err
 		}
 		w.Opacity = n
 	}
 	if v := q.Get("wm_scale"); v != "" {
-		n, err := parseRange("wm_scale", v, 5, 100)
+		n, err := parseRange("wm_scale", "watermark scale", v, 5, 100)
 		if err != nil {
 			return nil, err
 		}

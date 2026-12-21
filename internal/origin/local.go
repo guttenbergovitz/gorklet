@@ -85,14 +85,36 @@ func (l *Local) Fetch(ctx context.Context, rel string, res Reserver) ([]byte, er
 	return readBounded(ctx, f, l.maxBytes, res)
 }
 
-// ValidatePath rejects paths that are unsafe before touching the filesystem.
+// PathError is an invalid source path. Reason is the client-facing text, the
+// same wording murklet returns, so the 400 body matches.
+type PathError struct{ Reason string }
+
+func (e *PathError) Error() string { return ErrInvalidPath.Error() + ": " + e.Reason }
+
+// Is makes a PathError match ErrInvalidPath.
+func (e *PathError) Is(target error) bool { return target == ErrInvalidPath }
+
+// ValidatePath rejects unsafe paths before touching the filesystem. The checks
+// and their order follow murklet's resolve_candidate.
 func ValidatePath(rel string) error {
-	if rel == "" || strings.ContainsRune(rel, 0) || strings.ContainsRune(rel, '\\') || strings.HasPrefix(rel, "/") {
-		return ErrInvalidPath
+	switch {
+	case rel == "":
+		return &PathError{"path must not be empty"}
+	case strings.ContainsRune(rel, 0):
+		return &PathError{"path must not contain null bytes"}
+	case strings.ContainsRune(rel, '\\'):
+		return &PathError{"path must not contain backslashes"}
+	case strings.HasPrefix(rel, "/"):
+		return &PathError{"path must be relative, not absolute"}
 	}
 	for seg := range strings.SplitSeq(rel, "/") {
-		if seg == "" || seg == "." || seg == ".." {
-			return ErrInvalidPath
+		switch seg {
+		case "":
+			return &PathError{"path must not contain empty or trailing slash segments"}
+		case ".":
+			return &PathError{"current-directory segments ('.') are not permitted"}
+		case "..":
+			return &PathError{"path traversal ('..') is not permitted"}
 		}
 	}
 	return nil

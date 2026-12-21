@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/zeebo/blake3"
@@ -37,6 +38,7 @@ type Server struct {
 	s3      *origin.S3    // nil when [origins.s3] is disabled
 	gates   *limits.Gates // concurrency and memory gates shared by all misses
 	cache   *cache.FS
+	epochs  *cache.Epochs // purge-vs-write linearisation over cache
 	metrics *metrics.Registry
 	group   singleflight.Group
 	wms     *watermark.Registry
@@ -104,7 +106,7 @@ func New(cfg config.Config) (*Server, error) {
 		cfg.Limits.MaxInFlightSourceBytes,
 		time.Duration(cfg.Limits.TransformQueueTimeoutSecs)*time.Second,
 	)
-	return &Server{cfg: cfg, local: local, remote: remote, s3: s3, gates: gates, cache: c, metrics: metrics.New(), wms: wms}, nil
+	return &Server{cfg: cfg, local: local, remote: remote, s3: s3, gates: gates, cache: c, epochs: cache.NewEpochs(c), metrics: metrics.New(), wms: wms}, nil
 }
 
 // Handler returns the routed HTTP handler.
@@ -116,6 +118,7 @@ func (s *Server) Handler() http.Handler {
 	})
 	mux.HandleFunc("GET /load", s.load)
 	mux.HandleFunc("POST /cache/cleanup", s.cleanup)
+	mux.HandleFunc("POST /cache/purge", s.purge)
 	if s.cfg.Server.MetricsEnabled {
 		mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
@@ -136,7 +139,7 @@ func (s *Server) load(w http.ResponseWriter, r *http.Request) {
 
 	p, err := plan.Resolve(s.cfg, r.URL.Query(), r.Header.Get("Accept"))
 	if err != nil {
-		s.fail(w, start, "none", errStatus(err), err.Error())
+		s.fail(w, start, "none", errStatus(err), clientText(err))
 		return
 	}
 
@@ -218,6 +221,8 @@ func (s *Server) produce(ctx context.Context, p plan.Plan) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Taken before the fetch: a purge after this point must stop the write below.
+	epoch := s.epochs.Token(p.Key.SourceDigest)
 	raw, err := s.fetch(ctx, p, res)
 	releaseFetch()
 	if err != nil {
@@ -247,7 +252,7 @@ func (s *Server) produce(ctx context.Context, p plan.Plan) ([]byte, error) {
 	}
 	s.metrics.ObserveDuration(time.Since(t0).Seconds())
 	s.metrics.Transform(p.Origin, string(p.Spec.Format))
-	if err := s.cache.Put(p.Key, out); err != nil {
+	if _, err := s.epochs.Store(epoch, p.Key, out); err != nil {
 		// A failed cache write does not fail the request.
 		s.metrics.CacheError()
 		slog.Error("cache write", "err", err)
@@ -266,27 +271,58 @@ func (s *Server) fetch(ctx context.Context, p plan.Plan, res origin.Reserver) ([
 	return s.local.Fetch(ctx, p.Source, res)
 }
 
-func (s *Server) cleanup(w http.ResponseWriter, r *http.Request) {
+// cleanupAuthorized checks the shared cleanup token. Without a configured token
+// the endpoints are closed, as in murklet.
+func (s *Server) cleanupAuthorized(r *http.Request) bool {
 	tok := s.cfg.Server.CleanupToken
 	got := r.Header.Get("X-Cache-Cleanup-Token")
-	if tok == "" || subtle.ConstantTimeCompare([]byte(tok), []byte(got)) != 1 {
-		httpError(w, http.StatusUnauthorized, "missing or invalid cleanup token")
+	return tok != "" && subtle.ConstantTimeCompare([]byte(tok), []byte(got)) == 1
+}
+
+// purge handles POST /cache/purge?url=, which requires the url.
+func (s *Server) purge(w http.ResponseWriter, r *http.Request) {
+	if !s.cleanupAuthorized(r) {
+		httpError(w, http.StatusUnauthorized, "unauthorised")
 		return
 	}
-	if r.URL.Query().Has("url") {
-		// Per-source purge needs a source index; not in this milestone.
-		httpError(w, http.StatusNotImplemented, "per-url purge is not implemented")
+	url := r.URL.Query().Get("url")
+	if url == "" {
+		httpError(w, http.StatusBadRequest, "query parameter 'url' is required")
 		return
 	}
-	n, err := s.cache.Cleanup()
-	if err != nil {
+	s.purgeSource(w, url)
+}
+
+// cleanup handles POST /cache/cleanup. With ?url= it purges one source; without
+// it, every cached variant is removed.
+func (s *Server) cleanup(w http.ResponseWriter, r *http.Request) {
+	if !s.cleanupAuthorized(r) {
+		httpError(w, http.StatusUnauthorized, "unauthorised")
+		return
+	}
+	if url := r.URL.Query().Get("url"); url != "" {
+		s.purgeSource(w, url)
+		return
+	}
+	if _, err := s.epochs.CleanupAll(); err != nil {
 		slog.Error("cache cleanup", "err", err)
-		httpError(w, http.StatusInternalServerError, "cleanup failed")
+		httpError(w, http.StatusInternalServerError, "internal image processing error")
 		return
 	}
 	s.metrics.CacheCleanup()
-	w.Header().Set("Content-Type", "application/json")
-	_, _ = fmt.Fprintf(w, "{\"removed\":%d}\n", n)
+	_, _ = fmt.Fprint(w, "Cache cleaned successfully")
+}
+
+func (s *Server) purgeSource(w http.ResponseWriter, url string) {
+	digest := spec.SourceDigest(plan.OriginID(url), url)
+	n, err := s.epochs.Purge(digest)
+	if err != nil {
+		slog.Error("cache purge", "err", err)
+		httpError(w, http.StatusInternalServerError, "internal image processing error")
+		return
+	}
+	s.metrics.CacheCleanup()
+	_, _ = fmt.Fprintf(w, "Purged %d cached entries for source", n)
 }
 
 // fail writes an error response and records it.
@@ -370,13 +406,32 @@ func transformStatus(err error) int {
 	return http.StatusInternalServerError
 }
 
+// clientText is the body for a plan error: the reason alone, as murklet writes
+// it. The sentinel prefix exists so callers can use errors.Is, not for clients.
+func clientText(err error) string {
+	var pe *origin.PathError
+	if errors.As(err, &pe) {
+		return pe.Reason
+	}
+	for _, sentinel := range []error{spec.ErrInvalid, plan.ErrForbidden} {
+		if prefix := sentinel.Error() + ": "; strings.HasPrefix(err.Error(), prefix) {
+			return strings.TrimPrefix(err.Error(), prefix)
+		}
+	}
+	return err.Error()
+}
+
 // userMessage is the client-facing text; internal errors never leak details.
 func userMessage(err error) string {
+	var pe *origin.PathError
+	if errors.As(err, &pe) {
+		return pe.Reason
+	}
 	switch transformStatus(err) {
 	case http.StatusBadRequest:
 		return "invalid source path"
 	case http.StatusNotFound:
-		return "source not found"
+		return "image not found"
 	case http.StatusForbidden:
 		return "source not allowed"
 	case http.StatusRequestEntityTooLarge:
@@ -388,8 +443,13 @@ func userMessage(err error) string {
 	return "processing failed"
 }
 
+// httpError writes msg as the exact body, with no trailing newline, as murklet
+// does, so error bodies match byte for byte.
 func httpError(w http.ResponseWriter, code int, msg string) {
-	http.Error(w, msg, code)
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(code)
+	_, _ = w.Write([]byte(msg))
 }
 
 // etagOf is a strong ETag: 32 hex chars of BLAKE3 over the variant bytes.

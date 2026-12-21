@@ -36,6 +36,7 @@ type result struct {
 	cc     string
 	vary   string
 	xcache string
+	body   string // error responses only: the exact text body
 	img    *image.NRGBA
 	err    error
 }
@@ -63,6 +64,7 @@ func fetch(base, query, accept string) result {
 		xcache: resp.Header.Get("X-Cache"),
 	}
 	if resp.StatusCode != http.StatusOK {
+		r.body = string(body)
 		return r
 	}
 	r.img, r.err = decode(body, r.ctype)
@@ -154,6 +156,9 @@ func main() {
 					issues = append(issues, fmt.Sprintf("dims %dx%d vs %dx%d", da.Dx(), da.Dy(), db.Dx(), db.Dy()))
 				}
 			}
+		}
+		if ra.status >= 400 && ra.body != rb.body {
+			issues = append(issues, fmt.Sprintf("error body %q vs %q", ra.body, rb.body))
 		}
 		detail := ""
 		if len(issues) == 0 && ra.img != nil && rb.img != nil {

@@ -70,9 +70,9 @@ func Parse(q url.Values, base Spec, maxDim, dpr int) (Spec, error) {
 		}
 	}
 	if v := q.Get("q"); v != "" {
-		n, qerr := strconv.Atoi(v)
-		if qerr != nil || n < 1 || n > 100 {
-			return s, fmt.Errorf("%w: q must be an integer in 1..=100", ErrInvalid)
+		n, qerr := parseRange("q", "quality", v, 1, 100)
+		if qerr != nil {
+			return s, qerr
 		}
 		s.Q = n
 	}
@@ -107,7 +107,7 @@ func Parse(q url.Values, base Spec, maxDim, dpr int) (Spec, error) {
 		}
 	}
 	if v := q.Get("bg"); v != "" {
-		if s.BG, err = ParseColour(v); err != nil {
+		if s.BG, err = ParseColour("background", v); err != nil {
 			return s, err
 		}
 	}
@@ -153,14 +153,14 @@ func ParseFormat(v string) (Format, error) {
 	case "avif":
 		return AVIF, nil
 	}
-	return "", fmt.Errorf("%w: unknown format %q", ErrInvalid, v)
+	return "", fmt.Errorf("%w: unsupported output format: '%s'", ErrInvalid, v)
 }
 
 // ParseFilter validates a resampling filter name (case-insensitive).
 func ParseFilter(v string) (string, error) {
 	v = strings.ToLower(v)
 	if !filters[v] {
-		return "", fmt.Errorf("%w: unknown filter %q", ErrInvalid, v)
+		return "", fmt.Errorf("%w: unsupported resize filter: '%s'", ErrInvalid, v)
 	}
 	return v, nil
 }
@@ -280,17 +280,23 @@ func (f Format) Ext() string {
 // Key derives the cache identity: BLAKE3 over length-prefixed fields.
 // Matches murklet's CacheKey::from_parts so that identical requests get identical keys.
 func Key(originID, source string, s Spec) CacheKey {
-	h := blake3.New()
-	writeLP(h, []byte("src:v1"))
-	writeLP(h, []byte(originID))
-	writeLP(h, []byte(source))
-	srcDigest := hex.EncodeToString(h.Sum(nil))
+	srcDigest := SourceDigest(originID, source)
 
-	h = blake3.New()
+	h := blake3.New()
 	writeLP(h, []byte(originID))
 	writeLP(h, []byte(source))
 	writeLP(h, []byte(s.Canonical()))
 	return CacheKey{SourceDigest: srcDigest, Digest: hex.EncodeToString(h.Sum(nil)), Format: s.Format}
+}
+
+// SourceDigest identifies one upstream source; all variants of it share this
+// directory, so purging a URL needs only this value.
+func SourceDigest(originID, source string) string {
+	h := blake3.New()
+	writeLP(h, []byte("src:v1"))
+	writeLP(h, []byte(originID))
+	writeLP(h, []byte(source))
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 func writeLP(h *blake3.Hasher, b []byte) {

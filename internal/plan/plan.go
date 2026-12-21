@@ -53,7 +53,7 @@ func Resolve(cfg config.Config, q url.Values, accept string) (Plan, error) {
 	var p Plan
 	p.Source = q.Get("url")
 	if p.Source == "" {
-		return p, fmt.Errorf("%w: url is required", spec.ErrInvalid)
+		return p, fmt.Errorf("%w: query parameter 'url' is required", spec.ErrInvalid)
 	}
 	// The origin is picked from the source, as in murklet: http(s) URLs go to the
 	// HTTP origin, everything else to the local one. Each origin has its own policy.
@@ -102,7 +102,7 @@ func Resolve(cfg config.Config, q url.Values, accept string) (Plan, error) {
 	if preset != "" {
 		pr, ok := cfg.Presets[preset]
 		if !ok {
-			return p, fmt.Errorf("%w: unknown preset %q", spec.ErrInvalid, preset)
+			return p, fmt.Errorf("%w: unknown preset '%s'", spec.ErrInvalid, preset)
 		}
 		var err error
 		if base, presetDPR, err = presetSpec(cfg, pr, maxDim); err != nil {
@@ -143,7 +143,7 @@ func Resolve(cfg config.Config, q url.Values, accept string) (Plan, error) {
 	}
 	if sp.Watermark != nil {
 		if _, ok := cfg.Watermarks[sp.Watermark.Name]; !ok {
-			return p, fmt.Errorf("%w: unknown watermark %q", spec.ErrInvalid, sp.Watermark.Name)
+			return p, fmt.Errorf("%w: unknown watermark '%s'", spec.ErrInvalid, sp.Watermark.Name)
 		}
 	}
 
@@ -225,6 +225,18 @@ func effectiveMaxDimension(cfg config.Config, pol config.OriginPolicy) int {
 func defaultWatermark(name string) *spec.WatermarkSpec {
 	pos, _ := spec.ParseGravity("se")
 	return &spec.WatermarkSpec{Name: name, Pos: pos, Opacity: 50, Scale: 20}
+}
+
+// OriginID names the origin a source string routes to. It is part of the cache
+// identity, so purge must use the same rule as /load.
+func OriginID(src string) string {
+	switch {
+	case isRemote(src):
+		return OriginHTTP
+	case isS3(src):
+		return OriginS3
+	}
+	return OriginLocal
 }
 
 func isS3(src string) bool {
