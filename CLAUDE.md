@@ -75,6 +75,11 @@ Fuzz targets: `go test -run '^$' -fuzz FuzzParse -fuzztime 30s ./internal/spec`
 Compatibility against murklet: `go run ./tools/compat -a <murklet url> -b <gorklet url> -q queries.txt`.
 Golden rows in `internal/plan/testdata/murklet_golden.tsv` come from `murklet explain`.
 
+Pixel corpus: `go test -run Corpus ./internal/transform` compares decoded pixels of
+synthetic sources against `internal/transform/testdata/golden_pixels.txt`. Regenerate
+only when output must change on purpose, with `go test -run TestCorpusPixelsMatchGolden ./internal/transform -args -update`,
+and say so in the commit. The alpha resize cases were checked against murklet (exact).
+
 ## Architecture Overview
 
 See README.md (layout table) and PLAN.md. Request flow: `server` parses the query
