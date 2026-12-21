@@ -112,6 +112,7 @@ func New(cfg config.Config) (*Server, error) {
 		cfg.Limits.MaxConcurrentFetches,
 		cfg.Limits.MaxConcurrentTransforms,
 		cfg.Limits.MaxInFlightSourceBytes,
+		cfg.Limits.MaxInFlightDecodedBytes,
 		time.Duration(cfg.Limits.TransformQueueTimeoutSecs)*time.Second,
 	)
 	return &Server{cfg: cfg, local: local, remote: remote, s3: s3, gates: gates, cache: c, epochs: cache.NewEpochs(c), metrics: metrics.New(), wms: wms}, nil
@@ -279,10 +280,23 @@ func (s *Server) produce(ctx context.Context, p plan.Plan) (*rendition, error) {
 			return nil, err
 		}
 		if f, ok := transform.AnimatedFormat(raw); ok {
+			// Passthrough returns the source format, so the policy applies to it too.
+			if !p.FormatPermitted(f) {
+				return nil, fmt.Errorf("%w: output format %q is not permitted for origin '%s'", plan.ErrForbidden, f, p.Origin)
+			}
 			return s.passthrough(p, epoch, raw, f)
 		}
 	}
 
+	// Reserve the decoded copy and a working copy before allocating them. The
+	// dimensions come from the header, which GuardHeader already bounded.
+	dw, dh, err := transform.Dimensions(raw)
+	if err != nil {
+		return nil, err
+	}
+	if err = res.GrowDecoded(ctx, 2*int64(dw)*int64(dh)*4); err != nil {
+		return nil, err
+	}
 	img, err := transform.Decode(raw, limitsOf(s.cfg.Limits))
 	if err != nil {
 		return nil, err
@@ -572,7 +586,8 @@ func transformStatus(err error) int {
 	case errors.Is(err, origin.ErrNotFound):
 		return http.StatusNotFound
 	case errors.Is(err, origin.ErrPathEscape), errors.Is(err, origin.ErrNotRegular),
-		errors.Is(err, origin.ErrHostNotAllowed), errors.Is(err, origin.ErrForbiddenIP):
+		errors.Is(err, origin.ErrHostNotAllowed), errors.Is(err, origin.ErrForbiddenIP),
+		errors.Is(err, plan.ErrForbidden):
 		return http.StatusForbidden
 	case errors.Is(err, origin.ErrTimeout):
 		return http.StatusGatewayTimeout
@@ -608,6 +623,9 @@ func userMessage(err error) string {
 	var pe *origin.PathError
 	if errors.As(err, &pe) {
 		return pe.Reason
+	}
+	if errors.Is(err, plan.ErrForbidden) {
+		return clientText(err) // the same text as a refusal made in the plan
 	}
 	switch transformStatus(err) {
 	case http.StatusBadRequest:
