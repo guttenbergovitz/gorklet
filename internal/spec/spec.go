@@ -59,12 +59,13 @@ func Default() Spec {
 func Parse(q url.Values, base Spec, maxDim, dpr int) (Spec, error) {
 	s := base
 	var err error
-	if v, ok := q["w"]; ok {
+	// An empty value counts as absent, as in murklet: it keeps the base (preset) value.
+	if v, ok := q["w"]; ok && v[0] != "" {
 		if s.W, err = dim(v[0], "w", maxDim); err != nil {
 			return s, err
 		}
 	}
-	if v, ok := q["h"]; ok {
+	if v, ok := q["h"]; ok && v[0] != "" {
 		if s.H, err = dim(v[0], "h", maxDim); err != nil {
 			return s, err
 		}
