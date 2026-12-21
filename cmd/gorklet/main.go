@@ -81,6 +81,10 @@ func serve(args []string) int {
 		return 0
 	}
 
+	sweepCtx, stopSweeps := context.WithCancel(context.Background())
+	defer stopSweeps()
+	go srv.RunSweeps(sweepCtx)
+
 	httpSrv := &http.Server{
 		Addr:              cfg.Server.Bind,
 		Handler:           srv.Handler(),
