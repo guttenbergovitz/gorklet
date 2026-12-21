@@ -3,8 +3,6 @@ package transform
 import (
 	"image"
 
-	"github.com/disintegration/imaging"
-
 	"github.com/guttenbergovitz/gorklet/internal/spec"
 )
 
@@ -14,8 +12,9 @@ import (
 
 const watermarkMarginPercent = 2
 
-// applyWatermark places wm on img using w. s supplies the auto-filter context.
-func applyWatermark(img, wm *image.NRGBA, w spec.WatermarkSpec, s spec.Spec) *image.NRGBA {
+// applyWatermark places wm on img using w. The watermark is always resized with
+// the automatic filter, as murklet does (select_for with no request).
+func applyWatermark(img, wm *image.NRGBA, w spec.WatermarkSpec) *image.NRGBA {
 	tw, th := img.Bounds().Dx(), img.Bounds().Dy()
 	ww, wh := wm.Bounds().Dx(), wm.Bounds().Dy()
 	if tw == 0 || th == 0 || ww == 0 || wh == 0 {
@@ -23,8 +22,8 @@ func applyWatermark(img, wm *image.NRGBA, w spec.WatermarkSpec, s spec.Spec) *im
 	}
 	dw, dh := watermarkDims(tw, th, ww, wh, w.Scale)
 	if dw != ww || dh != wh {
-		filter := s.ResolvedFilter(ww, wh, dw, dh)
-		wm = imaging.Resize(wm, dw, dh, kernel(filter))
+		filter := spec.Spec{}.ResolvedFilter(ww, wh, dw, dh)
+		wm = firResizeNRGBA(wm, dw, dh, filter)
 	}
 	ox, oy := watermarkOrigin(tw, th, dw, dh, w.Pos)
 
