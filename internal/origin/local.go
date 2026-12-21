@@ -3,9 +3,9 @@
 package origin
 
 import (
+	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -47,7 +47,7 @@ func NewLocal(root string, maxBytes int64) (*Local, error) {
 
 // Fetch returns the bytes of the file at rel, relative to the root.
 // Errors never include the host path of the root.
-func (l *Local) Fetch(rel string) ([]byte, error) {
+func (l *Local) Fetch(ctx context.Context, rel string, res Reserver) ([]byte, error) {
 	if err := ValidatePath(rel); err != nil {
 		return nil, err
 	}
@@ -82,14 +82,7 @@ func (l *Local) Fetch(rel string) ([]byte, error) {
 		return nil, ErrTooLarge
 	}
 	// Bounded read: the file may grow after Stat.
-	data, err := io.ReadAll(io.LimitReader(f, l.maxBytes+1))
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(data)) > l.maxBytes {
-		return nil, ErrTooLarge
-	}
-	return data, nil
+	return readBounded(ctx, f, l.maxBytes, res)
 }
 
 // ValidatePath rejects paths that are unsafe before touching the filesystem.

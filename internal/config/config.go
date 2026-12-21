@@ -40,6 +40,12 @@ type Limits struct {
 	MaxSourceDimension int   `toml:"max_source_dimension"`
 	MaxTargetDimension int   `toml:"max_target_dimension"`
 	MaxDecodedPixels   int64 `toml:"max_decoded_pixels"`
+	// Concurrency and memory gates (see internal/limits). A full gate sheds the request with 503.
+	MaxConcurrentTransforms   int   `toml:"max_concurrent_transforms"`
+	MaxConcurrentFetches      int   `toml:"max_concurrent_fetches"`
+	MaxPendingTransforms      int   `toml:"max_pending_transforms"`
+	MaxInFlightSourceBytes    int64 `toml:"max_in_flight_source_bytes"`
+	TransformQueueTimeoutSecs int   `toml:"transform_queue_timeout_secs"`
 }
 
 type Local struct {
@@ -151,8 +157,12 @@ func Default() Config {
 			MetricsEnabled: true,
 			LogFormat:      "pretty",
 		},
-		Cache:   Cache{Dir: "./cache", MaxEntryBytes: 50 << 20},
-		Limits:  Limits{MaxInputBytes: 50 << 20, MaxSourceDimension: 16384, MaxTargetDimension: 8192, MaxDecodedPixels: 50_000_000},
+		Cache: Cache{Dir: "./cache", MaxEntryBytes: 50 << 20},
+		Limits: Limits{
+			MaxInputBytes: 50 << 20, MaxSourceDimension: 16384, MaxTargetDimension: 8192, MaxDecodedPixels: 50_000_000,
+			MaxConcurrentTransforms: 8, MaxConcurrentFetches: 32, MaxPendingTransforms: 64,
+			MaxInFlightSourceBytes: 256 << 20, TransformQueueTimeoutSecs: 10,
+		},
 		Origins: Origins{Local: Local{Enabled: true, Root: "./assets"}, HTTP: HTTP{TimeoutSecs: 15, ConnectTimeoutSecs: 5, MaxRedirects: 5}, S3: S3{Region: "us-east-1", TimeoutSecs: 15, ConnectTimeoutSecs: 5}},
 	}
 }
@@ -218,6 +228,21 @@ func (c Config) Validate() error {
 	if c.Limits.MaxInputBytes <= 0 || c.Limits.MaxSourceDimension <= 0 ||
 		c.Limits.MaxTargetDimension <= 0 || c.Limits.MaxDecodedPixels <= 0 {
 		add("limits.* must all be > 0")
+	}
+	if c.Limits.MaxConcurrentTransforms <= 0 {
+		add("limits.max_concurrent_transforms must be greater than zero")
+	}
+	if c.Limits.MaxConcurrentFetches <= 0 {
+		add("limits.max_concurrent_fetches must be greater than zero")
+	}
+	if c.Limits.MaxPendingTransforms < c.Limits.MaxConcurrentTransforms {
+		add("limits.max_pending_transforms must be at least limits.max_concurrent_transforms")
+	}
+	if c.Limits.MaxInFlightSourceBytes < c.Limits.MaxInputBytes {
+		add("limits.max_in_flight_source_bytes must be at least limits.max_input_bytes")
+	}
+	if c.Limits.TransformQueueTimeoutSecs <= 0 {
+		add("limits.transform_queue_timeout_secs must be greater than zero")
 	}
 	if !c.Origins.Local.Enabled && !c.Origins.HTTP.Enabled && !c.Origins.S3.Enabled {
 		add("at least one origin (origins.local, origins.http or origins.s3) must be enabled")
