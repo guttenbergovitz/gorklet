@@ -1,6 +1,7 @@
-cache/
-/gorklet
+# Build outputs and local state (anchored to the repo root)
 /bin/
+/cache/
+/gorklet
 
 # Beads / Dolt files (added by bd init)
 .dolt/
