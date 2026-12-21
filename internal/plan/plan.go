@@ -42,6 +42,14 @@ type Plan struct {
 	Origin       string // OriginLocal or OriginHTTP
 	Key          spec.CacheKey
 	CacheControl string // response header: the origin policy's override, else the server default
+
+	allowed []spec.Format // the origin's allowed_formats, empty when all are allowed
+}
+
+// FormatPermitted reports whether the origin policy allows output format f. The
+// passthrough path uses it, because it returns the source's animated format.
+func (p Plan) FormatPermitted(f spec.Format) bool {
+	return formatAllowed(p.allowed, f)
 }
 
 // Resolve validates the /load query q and builds the plan. accept is the
@@ -153,6 +161,7 @@ func Resolve(cfg config.Config, q url.Values, accept string) (Plan, error) {
 	if pol.CacheControl != "" {
 		p.CacheControl = pol.CacheControl
 	}
+	p.allowed = allowed
 	return p, nil
 }
 
