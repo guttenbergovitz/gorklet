@@ -36,7 +36,7 @@
 - Klucz cache nie zawiera wersji implementacji: po zmianie kodu stare warianty z dysku mogą zostać zwrócone. Murklet ma `CANONICAL_SPEC_VERSION`; trzeba dodać wersję implementacji albo czyścić cache przy zmianie.
 
 **Nie zrobione (kolejność):**
-1. Filtry pikselowe w kanonicznej kolejności (flip już jest; brightness, contrast, saturation, hue, gamma, grayscale, sepia, tint, duotone, invert, posterize, threshold, pixelate, blur, sharpen, vignette) i ich formuły zgodne z crate `image`.
+1. ~~Filtry pikselowe~~ **zrobione (gork-057):** parsowanie i zakresy jak murklet, kanon w tej samej kolejności, formuły z murklet i crate `image` 0.25.9 (box blur, gaussian unsharp, LUT-y f32). Golden: 20 nowych wierszy z `murklet explain`. Compat na żywo: 17 zapytań z filtrami, 0 różnic, PSNR 35–55 dB, `+Inf` dla threshold i skrajnych wartości. Znana odchyłka: `tint` ~35 dB (rozbieżność kodeków JPEG, nie formuły; do sprawdzenia przy 0.7).
 2. Watermarki: `[watermarks]`, `wm`, `wm_pos`, `wm_opacity`, `wm_scale`.
 3. Presety z geometrią (`fit`, `gravity`, `rotate`, `dpr`, `bg`, filtry).
 4. Polityki per origin (`[origins.local.policy]`, `presets_only`, `allowed_formats`, `max_dim`, `default_wm`) i `gorklet test-policy`.
