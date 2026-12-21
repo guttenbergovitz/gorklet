@@ -14,15 +14,16 @@ func TestUnknownKeyRejected(t *testing.T) {
 
 func TestValidation(t *testing.T) {
 	cases := map[string]string{
-		"bad log format":           "[server]\nlog_format = \"xml\"\n",
-		"zero limit":               "[limits]\nmax_decoded_pixels = 0\n",
-		"bad preset name":          "[presets.\"a b\"]\nwidth = 10\n",
-		"preset too wide":          "[presets.big]\nwidth = 99999\n",
-		"preset bad q":             "[presets.q]\nquality = 101\n",
-		"budget below entry size":  "[cache]\nmax_entry_bytes = 1000\nmax_total_bytes = 500\n",
-		"zero ttl":                 "[cache]\nttl_secs = 0\n",
-		"zero sweep interval":      "[cache]\nsweep_interval_secs = 0\n",
-		"unknown animation policy": "[limits]\nanimation_policy = \"loop\"\n",
+		"bad log format":                     "[server]\nlog_format = \"xml\"\n",
+		"zero limit":                         "[limits]\nmax_decoded_pixels = 0\n",
+		"bad preset name":                    "[presets.\"a b\"]\nwidth = 10\n",
+		"preset too wide":                    "[presets.big]\nwidth = 99999\n",
+		"preset bad q":                       "[presets.q]\nquality = 101\n",
+		"budget below entry size":            "[cache]\nmax_entry_bytes = 1000\nmax_total_bytes = 500\n",
+		"zero ttl":                           "[cache]\nttl_secs = 0\n",
+		"zero sweep interval":                "[cache]\nsweep_interval_secs = 0\n",
+		"unknown animation policy":           "[limits]\nanimation_policy = \"loop\"\n",
+		"decoded budget below one max image": "[limits]\nmax_decoded_pixels = 1000\nmax_in_flight_decoded_bytes = 4000\n",
 	}
 	for name, doc := range cases {
 		if _, err := Parse([]byte(doc)); err == nil {

@@ -47,10 +47,13 @@ type Limits struct {
 	MaxTargetDimension int   `toml:"max_target_dimension"`
 	MaxDecodedPixels   int64 `toml:"max_decoded_pixels"`
 	// Concurrency and memory gates (see internal/limits). A full gate sheds the request with 503.
-	MaxConcurrentTransforms   int   `toml:"max_concurrent_transforms"`
-	MaxConcurrentFetches      int   `toml:"max_concurrent_fetches"`
-	MaxPendingTransforms      int   `toml:"max_pending_transforms"`
-	MaxInFlightSourceBytes    int64 `toml:"max_in_flight_source_bytes"`
+	MaxConcurrentTransforms int   `toml:"max_concurrent_transforms"`
+	MaxConcurrentFetches    int   `toml:"max_concurrent_fetches"`
+	MaxPendingTransforms    int   `toml:"max_pending_transforms"`
+	MaxInFlightSourceBytes  int64 `toml:"max_in_flight_source_bytes"`
+	// MaxInFlightDecodedBytes bounds the decoded pixel memory held across requests.
+	// A request reserves 2 x width x height x 4 bytes (decoded copy and working copy).
+	MaxInFlightDecodedBytes   int64 `toml:"max_in_flight_decoded_bytes"`
 	TransformQueueTimeoutSecs int   `toml:"transform_queue_timeout_secs"`
 	// AnimationPolicy is what happens to multi-frame GIF and animated WebP sources:
 	// "first_frame" (decode the first frame, the default) or "passthrough"
@@ -177,7 +180,7 @@ func Default() Config {
 		Limits: Limits{
 			MaxInputBytes: 50 << 20, MaxSourceDimension: 16384, MaxTargetDimension: 8192, MaxDecodedPixels: 50_000_000,
 			MaxConcurrentTransforms: 8, MaxConcurrentFetches: 32, MaxPendingTransforms: 64,
-			MaxInFlightSourceBytes: 256 << 20, TransformQueueTimeoutSecs: 10,
+			MaxInFlightSourceBytes: 256 << 20, MaxInFlightDecodedBytes: 1 << 30, TransformQueueTimeoutSecs: 10,
 			AnimationPolicy: AnimationFirstFrame,
 		},
 		Origins: Origins{Local: Local{Enabled: true, Root: "./assets"}, HTTP: HTTP{TimeoutSecs: 15, ConnectTimeoutSecs: 5, MaxRedirects: 5}, S3: S3{Region: "us-east-1", TimeoutSecs: 15, ConnectTimeoutSecs: 5}},
@@ -266,6 +269,11 @@ func (c Config) Validate() error {
 	}
 	if c.Limits.MaxInFlightSourceBytes < c.Limits.MaxInputBytes {
 		add("limits.max_in_flight_source_bytes must be at least limits.max_input_bytes")
+	}
+	// One request at the pixel limit must fit the decoded budget alone:
+	// 2 x pixels x 4 bytes, as the server reserves it.
+	if c.Limits.MaxInFlightDecodedBytes < 8*c.Limits.MaxDecodedPixels {
+		add("limits.max_in_flight_decoded_bytes must be at least 8 x limits.max_decoded_pixels")
 	}
 	if c.Limits.TransformQueueTimeoutSecs <= 0 {
 		add("limits.transform_queue_timeout_secs must be greater than zero")

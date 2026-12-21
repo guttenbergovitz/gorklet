@@ -28,24 +28,28 @@ func (b Busy) Error() string { return fmt.Sprintf("server busy: %s limit reached
 
 // Gates are shared by all requests. Build one with New.
 type Gates struct {
-	pending   *semaphore.Weighted
-	fetch     *semaphore.Weighted
-	transform *semaphore.Weighted
-	budget    *semaphore.Weighted
-	budgetMax int64
-	timeout   time.Duration
+	pending    *semaphore.Weighted
+	fetch      *semaphore.Weighted
+	transform  *semaphore.Weighted
+	budget     *semaphore.Weighted
+	budgetMax  int64
+	decoded    *semaphore.Weighted
+	decodedMax int64
+	timeout    time.Duration
 }
 
 // New builds the gates. timeout bounds how long a request waits for a fetch
 // slot, a transform slot or budget bytes.
-func New(maxPending, maxFetch, maxTransform int, maxBytes int64, timeout time.Duration) *Gates {
+func New(maxPending, maxFetch, maxTransform int, maxBytes, maxDecodedBytes int64, timeout time.Duration) *Gates {
 	return &Gates{
-		pending:   semaphore.NewWeighted(int64(maxPending)),
-		fetch:     semaphore.NewWeighted(int64(maxFetch)),
-		transform: semaphore.NewWeighted(int64(maxTransform)),
-		budget:    semaphore.NewWeighted(maxBytes),
-		budgetMax: maxBytes,
-		timeout:   timeout,
+		pending:    semaphore.NewWeighted(int64(maxPending)),
+		fetch:      semaphore.NewWeighted(int64(maxFetch)),
+		transform:  semaphore.NewWeighted(int64(maxTransform)),
+		budget:     semaphore.NewWeighted(maxBytes),
+		budgetMax:  maxBytes,
+		decoded:    semaphore.NewWeighted(maxDecodedBytes),
+		decodedMax: maxDecodedBytes,
+		timeout:    timeout,
 	}
 }
 
@@ -79,8 +83,9 @@ func (g *Gates) acquire(ctx context.Context, s *semaphore.Weighted, r Reason) (f
 // Reservation tracks the raw source bytes one request holds. Grow is called
 // before each chunk is kept, so memory is counted as it arrives, not after.
 type Reservation struct {
-	g    *Gates
-	held int64
+	g           *Gates
+	held        int64
+	heldDecoded int64
 }
 
 // Reserve starts an empty reservation.
@@ -104,10 +109,33 @@ func (r *Reservation) Grow(ctx context.Context, n int64) error {
 	return nil
 }
 
+// GrowDecoded reserves n bytes of decoded pixel memory from the decoded budget,
+// separate from the source budget so a large decode cannot starve raw uploads.
+// It returns Busy (reason Budget) when the budget stays full or n exceeds it.
+func (r *Reservation) GrowDecoded(ctx context.Context, n int64) error {
+	if n <= 0 {
+		return nil
+	}
+	if n > r.g.decodedMax {
+		return Busy{Reason: Budget}
+	}
+	ctx, cancel := context.WithTimeout(ctx, r.g.timeout)
+	defer cancel()
+	if err := r.g.decoded.Acquire(ctx, n); err != nil {
+		return Busy{Reason: Budget}
+	}
+	r.heldDecoded += n
+	return nil
+}
+
 // Release returns every byte this reservation holds. Call it when the request ends.
 func (r *Reservation) Release() {
 	if r.held > 0 {
 		r.g.budget.Release(r.held)
 		r.held = 0
+	}
+	if r.heldDecoded > 0 {
+		r.g.decoded.Release(r.heldDecoded)
+		r.heldDecoded = 0
 	}
 }
