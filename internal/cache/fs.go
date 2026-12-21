@@ -1,0 +1,120 @@
+// Package cache is the filesystem variant cache. Entries are immutable:
+// writes go to a temporary file and are renamed into place, so readers never
+// see a partial file.
+package cache
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+
+	"github.com/guttenbergovitz/gorklet/internal/spec"
+)
+
+// ErrTooLarge is returned by Put when an entry exceeds the configured limit.
+var ErrTooLarge = errors.New("cache entry exceeds size limit")
+
+// FS stores variants under root/<source shard>/<digest>.<ext>, the same layout murklet uses.
+type FS struct {
+	root     string
+	maxEntry int64
+}
+
+// NewFS creates root if needed and canonicalises it.
+func NewFS(root string, maxEntry int64) (*FS, error) {
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		return nil, fmt.Errorf("cache root: %w", err)
+	}
+	canon, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return nil, fmt.Errorf("cache root: %w", err)
+	}
+	return &FS{root: canon, maxEntry: maxEntry}, nil
+}
+
+func (c *FS) path(k spec.CacheKey) (dir, file string) {
+	dir = filepath.Join(c.root, k.ShardDir())
+	return dir, filepath.Join(dir, k.FileName())
+}
+
+// Get returns the cached bytes, or ok=false on a miss.
+func (c *FS) Get(k spec.CacheKey) ([]byte, bool, error) {
+	_, file := c.path(k)
+	f, err := os.Open(file)
+	if os.IsNotExist(err) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	defer func() { _ = f.Close() }()
+	data, err := io.ReadAll(io.LimitReader(f, c.maxEntry+1))
+	if err != nil {
+		return nil, false, err
+	}
+	if int64(len(data)) > c.maxEntry {
+		return nil, false, ErrTooLarge
+	}
+	return data, true, nil
+}
+
+// Put writes an entry atomically.
+func (c *FS) Put(k spec.CacheKey, data []byte) error {
+	if int64(len(data)) > c.maxEntry {
+		return ErrTooLarge
+	}
+	dir, file := c.path(k)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, ".tmp-*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	_, werr := tmp.Write(data)
+	cerr := tmp.Close()
+	if werr == nil {
+		werr = cerr
+	}
+	if werr == nil {
+		werr = os.Rename(tmpName, file)
+	}
+	if werr != nil {
+		_ = os.Remove(tmpName)
+		return werr
+	}
+	return nil
+}
+
+// Cleanup removes every entry and shard directory, keeping root. It returns
+// the number of files removed.
+func (c *FS) Cleanup() (int64, error) {
+	var n int64
+	entries, err := os.ReadDir(c.root)
+	if err != nil {
+		return 0, err
+	}
+	for _, e := range entries {
+		p := filepath.Join(c.root, e.Name())
+		if e.IsDir() {
+			err := filepath.WalkDir(p, func(_ string, d os.DirEntry, err error) error {
+				if err == nil && !d.IsDir() {
+					n++
+				}
+				return err
+			})
+			if err != nil {
+				return n, err
+			}
+		} else {
+			n++
+		}
+		if err := os.RemoveAll(p); err != nil {
+			return n, err
+		}
+	}
+	return n, nil
+}
