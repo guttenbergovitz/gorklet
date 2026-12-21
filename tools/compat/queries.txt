@@ -65,3 +65,6 @@ url=leather.jpg&w=300&f=jpg&wm=brand&wm_pos=sw&wm_scale=60&fit=cover&h=200
 url=leather.jpg&w=300&f=jpg&wm=nosuch
 url=leather.jpg&w=300&f=jpg&wm=brand&wm_opacity=0
 url=alchemy.png&w=400&f=png&wm=logo-1&wm_pos=se&wm_opacity=70
+url=leather.jpg&w=300&f=jpg&mono=0055FF
+url=leather.jpg&w=300&f=jpg&monochrome=0055FF
+url=leather.jpg&w=300&f=jpg&watermark=brand
