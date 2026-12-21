@@ -275,3 +275,40 @@ func TestAcceptNegotiation(t *testing.T) {
 		t.Fatal("explicit f must not emit Vary")
 	}
 }
+
+func TestAnimationPassthroughServesOriginal(t *testing.T) {
+	s, root := newTestServer(t, "", "", false)
+	gifBytes := animatedGIF(t, 3)
+	if err := os.WriteFile(filepath.Join(root, "anim.gif"), gifBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s.cfg.Limits.AnimationPolicy = config.AnimationPassthrough
+	h := s.Handler()
+
+	miss := get(t, h, "/load?url=anim.gif&w=4&f=png", nil)
+	if miss.Code != http.StatusOK || miss.Header().Get("Content-Type") != "image/gif" {
+		t.Fatalf("passthrough: status %d type %q", miss.Code, miss.Header().Get("Content-Type"))
+	}
+	if !bytes.Equal(miss.Body.Bytes(), gifBytes) {
+		t.Fatal("passthrough must return the original bytes")
+	}
+	if miss.Header().Get("X-Cache") != "MISS" {
+		t.Fatalf("first request: %s", miss.Header().Get("X-Cache"))
+	}
+	// Stored under the key of the returned format (same size parameters), so asking for gif now hits.
+	hit := get(t, h, "/load?url=anim.gif&w=4&f=gif", nil)
+	if hit.Header().Get("X-Cache") != "HIT" || !bytes.Equal(hit.Body.Bytes(), gifBytes) {
+		t.Fatalf("gif request after passthrough: %s", hit.Header().Get("X-Cache"))
+	}
+}
+
+func TestAnimationFirstFrameIsDefault(t *testing.T) {
+	s, root := newTestServer(t, "", "", false)
+	if err := os.WriteFile(filepath.Join(root, "anim.gif"), animatedGIF(t, 3), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rec := get(t, s.Handler(), "/load?url=anim.gif&f=png", nil)
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/png" {
+		t.Fatalf("first_frame: status %d type %q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+}

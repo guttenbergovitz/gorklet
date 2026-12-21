@@ -151,7 +151,7 @@ func (s *Server) load(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	data, diag, hit, shared, err := s.get(r.Context(), p)
+	data, diag, format, hit, shared, err := s.get(r.Context(), p)
 	if err != nil {
 		s.failTransform(w, start, err)
 		return
@@ -179,7 +179,7 @@ func (s *Server) load(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
-	h.Set("Content-Type", contentType(p.Spec.Format))
+	h.Set("Content-Type", contentType(format))
 	h.Set("Content-Length", strconv.Itoa(len(data)))
 	if s.cfg.Server.DiagnosticHeaders && diag != nil && !shared && !hit {
 		writeDiagnostics(h, diag)
@@ -195,7 +195,7 @@ func (s *Server) load(w http.ResponseWriter, r *http.Request) {
 // It reports whether the cache hit and whether this caller shared another's work.
 // The request context is detached before singleflight: one client leaving must not
 // cancel a fetch other clients wait on. The client timeouts still bound it.
-func (s *Server) get(ctx context.Context, p plan.Plan) (data []byte, diag *diagnostics, hit, shared bool, err error) {
+func (s *Server) get(ctx context.Context, p plan.Plan) (data []byte, diag *diagnostics, format spec.Format, hit, shared bool, err error) {
 	data, hit, err = s.cache.Get(p.Key)
 	if err != nil {
 		s.metrics.CacheError()
@@ -203,7 +203,7 @@ func (s *Server) get(ctx context.Context, p plan.Plan) (data []byte, diag *diagn
 		hit = false
 	}
 	if hit {
-		return data, nil, true, false, nil
+		return data, nil, p.Spec.Format, true, false, nil
 	}
 	// singleflight reports shared to the leader too once anyone joins, so leadership
 	// is tracked here: only the leader runs the function.
@@ -214,16 +214,17 @@ func (s *Server) get(ctx context.Context, p plan.Plan) (data []byte, diag *diagn
 	})
 	shared = !led
 	if err != nil {
-		return nil, nil, false, shared, err
+		return nil, nil, "", false, shared, err
 	}
 	r := v.(*rendition)
-	return r.bytes, r.diag, false, shared, nil
+	return r.bytes, r.diag, r.format, false, shared, nil
 }
 
 // rendition is what a miss produces, shared by every request coalesced onto it.
 type rendition struct {
-	bytes []byte
-	diag  *diagnostics
+	bytes  []byte
+	diag   *diagnostics
+	format spec.Format // the format actually returned; differs from the request only under passthrough
 }
 
 // diagnostics describes one miss. Only the request that did the work reports it;
@@ -273,6 +274,15 @@ func (s *Server) produce(ctx context.Context, p plan.Plan) (*rendition, error) {
 	}
 	defer releaseTransform()
 
+	if s.cfg.Limits.AnimationPolicy == config.AnimationPassthrough {
+		if err = transform.GuardHeader(raw, s.cfg.Limits.MaxDecodedPixels); err != nil {
+			return nil, err
+		}
+		if f, ok := transform.AnimatedFormat(raw); ok {
+			return s.passthrough(p, epoch, raw, f)
+		}
+	}
+
 	img, err := transform.Decode(raw, s.cfg.Limits.MaxDecodedPixels)
 	if err != nil {
 		return nil, err
@@ -297,7 +307,8 @@ func (s *Server) produce(ctx context.Context, p plan.Plan) (*rendition, error) {
 		slog.Error("cache write", "err", err)
 	}
 	return &rendition{
-		bytes: res2.Bytes,
+		bytes:  res2.Bytes,
+		format: p.Spec.Format,
 		diag: &diagnostics{
 			origW: origW, origH: origH,
 			procW: res2.Width, procH: res2.Height,
@@ -305,6 +316,46 @@ func (s *Server) produce(ctx context.Context, p plan.Plan) (*rendition, error) {
 			format:  string(p.Spec.Format),
 			quality: p.Spec.Q,
 			filter:  filterLabel(res2),
+		},
+	}, nil
+}
+
+// passthrough serves an animated source unchanged, as murklet does under
+// animation_policy = "passthrough": no resize, filters or watermark, the source
+// format, and the original bytes. It is stored under the key of the format it
+// returns, so a later request for that format hits the cache.
+func (s *Server) passthrough(p plan.Plan, epoch cache.Token, raw []byte, f spec.Format) (*rendition, error) {
+	key := p.Key
+	if f != p.Spec.Format {
+		es := p.Spec
+		es.Format = f
+		key = spec.Key(p.Origin, p.Source, es)
+	}
+	if _, err := s.epochs.Store(epoch, key, raw); err != nil {
+		s.metrics.CacheError()
+		slog.Error("cache write", "err", err)
+	}
+	w, h, err := transform.Dimensions(raw)
+	if err != nil {
+		return nil, err
+	}
+	s.metrics.Transform(p.Origin, string(f))
+	// Diagnostics as murklet reports them: same dimensions in and out, and the
+	// filter the request would have picked for an unchanged size.
+	auto := p.Spec.Filter == ""
+	filter := p.Spec.ResolvedFilter(w, h, w, h)
+	if auto {
+		filter += " (auto-selected)"
+	}
+	return &rendition{
+		bytes:  raw,
+		format: f,
+		diag: &diagnostics{
+			origW: w, origH: h, procW: w, procH: h,
+			origSize: len(raw), procSize: len(raw),
+			format:  string(f),
+			quality: p.Spec.Q,
+			filter:  filter,
 		},
 	}, nil
 }
