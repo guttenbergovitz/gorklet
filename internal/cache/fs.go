@@ -132,7 +132,12 @@ func (c *FS) Put(k spec.CacheKey, data []byte) error {
 		return err
 	}
 	tmpName := tmp.Name()
+	// Flush the bytes before the rename, and the rename before returning, so a
+	// crash cannot leave a short file under the final name (served as a HIT).
 	_, werr := tmp.Write(data)
+	if werr == nil {
+		werr = tmp.Sync()
+	}
 	cerr := tmp.Close()
 	if werr == nil {
 		werr = cerr
@@ -140,11 +145,24 @@ func (c *FS) Put(k spec.CacheKey, data []byte) error {
 	if werr == nil {
 		werr = os.Rename(tmpName, file)
 	}
+	if werr == nil {
+		werr = syncDir(dir)
+	}
 	if werr != nil {
 		_ = os.Remove(tmpName)
 		return werr
 	}
 	return nil
+}
+
+// syncDir makes a rename in dir durable.
+func syncDir(dir string) error {
+	d, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	return d.Sync()
 }
 
 // Cleanup removes every entry and shard directory, keeping root. It returns
