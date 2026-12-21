@@ -50,7 +50,17 @@ func Decode(src []byte, maxPixels int64) (*image.NRGBA, error) {
 // Process applies the spec to a decoded (upright) image and returns the encoded variant.
 // Process applies the transform in murklet order and encodes the result.
 // wm is the decoded watermark named by s.Watermark, nil when none is requested.
-func Process(src *image.NRGBA, s spec.Spec, wm *image.NRGBA) ([]byte, error) {
+// Result is an encoded variant plus the facts the diagnostic headers report.
+type Result struct {
+	Bytes      []byte
+	Width      int    // output width after crop and resize
+	Height     int    // output height
+	Filter     string // resampling filter name, as murklet reports it
+	AutoFilter bool   // the filter was chosen by default, not requested
+}
+
+// Process runs the pipeline on src and encodes the result.
+func Process(src *image.NRGBA, s spec.Spec, wm *image.NRGBA) (Result, error) {
 	img := rotate(src, s.Rotate)
 	img = flip(img, s.Flip)
 
@@ -58,23 +68,29 @@ func Process(src *image.NRGBA, s spec.Spec, wm *image.NRGBA) ([]byte, error) {
 	if p.Crop != nil {
 		img = crop(img, *p.Crop)
 	}
+	filter := s.ResolvedFilter(img.Bounds().Dx(), img.Bounds().Dy(), p.OutW, p.OutH)
 	if p.OutW != img.Bounds().Dx() || p.OutH != img.Bounds().Dy() {
-		filter := s.ResolvedFilter(img.Bounds().Dx(), img.Bounds().Dy(), p.OutW, p.OutH)
 		img = imaging.Resize(img, p.OutW, p.OutH, kernel(filter))
 	}
 	img = applyPixelFilters(img, s.Filters)
 	if s.Watermark != nil {
 		if wm == nil {
-			return nil, fmt.Errorf("%w: watermark %q is not loaded", spec.ErrInvalid, s.Watermark.Name)
+			return Result{}, fmt.Errorf("%w: watermark %q is not loaded", spec.ErrInvalid, s.Watermark.Name)
 		}
 		img = applyWatermark(img, wm, *s.Watermark, s)
 	}
 
 	var buf bytes.Buffer
 	if err := encode(&buf, img, s); err != nil {
-		return nil, err
+		return Result{}, err
 	}
-	return buf.Bytes(), nil
+	return Result{
+		Bytes:      buf.Bytes(),
+		Width:      img.Bounds().Dx(),
+		Height:     img.Bounds().Dy(),
+		Filter:     filter,
+		AutoFilter: s.Filter == "",
+	}, nil
 }
 
 func crop(src *image.NRGBA, r Rect) *image.NRGBA {

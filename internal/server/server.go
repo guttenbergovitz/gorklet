@@ -144,7 +144,7 @@ func (s *Server) load(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	data, hit, shared, err := s.get(r.Context(), p)
+	data, diag, hit, shared, err := s.get(r.Context(), p)
 	if err != nil {
 		s.failTransform(w, start, err)
 		return
@@ -161,7 +161,9 @@ func (s *Server) load(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("ETag", etag)
 	h.Set("Cache-Control", p.CacheControl)
-	h.Set("X-Cache", map[string]string{"hit": "HIT", "miss": "MISS", "coalesced": "MISS"}[cacheLabel])
+	// Coalesced followers report HIT, as murklet does: they were served without
+	// doing the work, and only the request that did it reports MISS.
+	h.Set("X-Cache", map[string]string{"hit": "HIT", "miss": "MISS", "coalesced": "HIT"}[cacheLabel])
 	if p.Negotiated {
 		h.Set("Vary", "Accept")
 	}
@@ -172,6 +174,9 @@ func (s *Server) load(w http.ResponseWriter, r *http.Request) {
 	}
 	h.Set("Content-Type", contentType(p.Spec.Format))
 	h.Set("Content-Length", strconv.Itoa(len(data)))
+	if s.cfg.Server.DiagnosticHeaders && diag != nil && !shared && !hit {
+		writeDiagnostics(h, diag)
+	}
 	s.record(start, cacheLabel, p, http.StatusOK)
 	w.WriteHeader(http.StatusOK)
 	if r.Method != http.MethodHead {
@@ -183,7 +188,7 @@ func (s *Server) load(w http.ResponseWriter, r *http.Request) {
 // It reports whether the cache hit and whether this caller shared another's work.
 // The request context is detached before singleflight: one client leaving must not
 // cancel a fetch other clients wait on. The client timeouts still bound it.
-func (s *Server) get(ctx context.Context, p plan.Plan) (data []byte, hit, shared bool, err error) {
+func (s *Server) get(ctx context.Context, p plan.Plan) (data []byte, diag *diagnostics, hit, shared bool, err error) {
 	data, hit, err = s.cache.Get(p.Key)
 	if err != nil {
 		s.metrics.CacheError()
@@ -191,19 +196,43 @@ func (s *Server) get(ctx context.Context, p plan.Plan) (data []byte, hit, shared
 		hit = false
 	}
 	if hit {
-		return data, true, false, nil
+		return data, nil, true, false, nil
 	}
-	v, err, shared := s.group.Do(p.Key.Digest, func() (any, error) {
+	// singleflight reports shared to the leader too once anyone joins, so leadership
+	// is tracked here: only the leader runs the function.
+	led := false
+	v, err, _ := s.group.Do(p.Key.Digest, func() (any, error) {
+		led = true
 		return s.produce(context.WithoutCancel(ctx), p)
 	})
+	shared = !led
 	if err != nil {
-		return nil, false, shared, err
+		return nil, nil, false, shared, err
 	}
-	return v.([]byte), false, shared, nil
+	r := v.(*rendition)
+	return r.bytes, r.diag, false, shared, nil
+}
+
+// rendition is what a miss produces, shared by every request coalesced onto it.
+type rendition struct {
+	bytes []byte
+	diag  *diagnostics
+}
+
+// diagnostics describes one miss. Only the request that did the work reports it;
+// coalesced followers, which did not, get none.
+type diagnostics struct {
+	origW, origH int
+	procW, procH int
+	origSize     int
+	procSize     int
+	format       string
+	quality      int
+	filter       string
 }
 
 // produce runs on a cache miss, once per digest thanks to singleflight.
-func (s *Server) produce(ctx context.Context, p plan.Plan) ([]byte, error) {
+func (s *Server) produce(ctx context.Context, p plan.Plan) (*rendition, error) {
 	// Only the singleflight leader gets here, so followers never take a pending slot.
 	releasePending, err := s.gates.TryPending()
 	if err != nil {
@@ -229,6 +258,7 @@ func (s *Server) produce(ctx context.Context, p plan.Plan) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	origSize := len(raw)
 
 	releaseTransform, err := s.gates.AcquireTransform(ctx)
 	if err != nil {
@@ -240,6 +270,7 @@ func (s *Server) produce(ctx context.Context, p plan.Plan) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	origW, origH := img.Bounds().Dx(), img.Bounds().Dy()
 	var wm *image.NRGBA
 	if p.Spec.Watermark != nil {
 		var ok bool
@@ -247,18 +278,60 @@ func (s *Server) produce(ctx context.Context, p plan.Plan) ([]byte, error) {
 			return nil, fmt.Errorf("%w: watermark %q is not loaded", spec.ErrInvalid, p.Spec.Watermark.Name)
 		}
 	}
-	out, err := transform.Process(img, p.Spec, wm)
+	res2, err := transform.Process(img, p.Spec, wm)
 	if err != nil {
 		return nil, err
 	}
 	s.metrics.ObserveDuration(time.Since(t0).Seconds())
 	s.metrics.Transform(p.Origin, string(p.Spec.Format))
-	if _, err := s.epochs.Store(epoch, p.Key, out); err != nil {
+	if _, err := s.epochs.Store(epoch, p.Key, res2.Bytes); err != nil {
 		// A failed cache write does not fail the request.
 		s.metrics.CacheError()
 		slog.Error("cache write", "err", err)
 	}
-	return out, nil
+	return &rendition{
+		bytes: res2.Bytes,
+		diag: &diagnostics{
+			origW: origW, origH: origH,
+			procW: res2.Width, procH: res2.Height,
+			origSize: origSize, procSize: len(res2.Bytes),
+			format:  string(p.Spec.Format),
+			quality: p.Spec.Q,
+			filter:  filterLabel(res2),
+		},
+	}, nil
+}
+
+// filterLabel is the x-resize-filter value: the filter name, with murklet's
+// suffix when it was chosen by default.
+func filterLabel(r transform.Result) string {
+	if r.AutoFilter {
+		return r.Filter + " (auto-selected)"
+	}
+	return r.Filter
+}
+
+// sizeReduction is murklet's x-size-reduction: the percentage saved, two decimals.
+func sizeReduction(orig, proc int) string {
+	if orig == 0 {
+		return "0.00%"
+	}
+	pct := float64(orig-proc) / float64(orig) * 100
+	return fmt.Sprintf("%.2f%%", pct)
+}
+
+// writeDiagnostics adds the extended x-original-* and x-processed-* headers.
+func writeDiagnostics(h http.Header, d *diagnostics) {
+	h.Set("X-Original-Width", strconv.Itoa(d.origW))
+	h.Set("X-Original-Height", strconv.Itoa(d.origH))
+	h.Set("X-Processed-Width", strconv.Itoa(d.procW))
+	h.Set("X-Processed-Height", strconv.Itoa(d.procH))
+	h.Set("X-Original-Size", strconv.Itoa(d.origSize))
+	h.Set("X-Processed-Size", strconv.Itoa(d.procSize))
+	h.Set("X-Size-Reduction", sizeReduction(d.origSize, d.procSize))
+	h.Set("X-Format", d.format)
+	h.Set("X-Quality", strconv.Itoa(d.quality))
+	h.Set("X-Resize-Filter", d.filter)
 }
 
 // fetch reads the source bytes from the origin the plan selected.
