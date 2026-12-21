@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/guttenbergovitz/gorklet/internal/spec"
 )
@@ -22,6 +23,16 @@ var ErrTooLarge = errors.New("cache entry exceeds size limit")
 type FS struct {
 	root     string
 	maxEntry int64
+	ttl      time.Duration // zero disables expiry
+	maxTotal int64         // zero disables the byte budget
+}
+
+// WithRetention sets the entry lifetime enforced on reads and the disk budget
+// enforced by Evict. Zero disables either.
+func (c *FS) WithRetention(ttl time.Duration, maxTotal int64) *FS {
+	c.ttl = ttl
+	c.maxTotal = maxTotal
+	return c
 }
 
 // NewFS creates root if needed and canonicalises it.
@@ -85,6 +96,18 @@ func (c *FS) Get(k spec.CacheKey) ([]byte, bool, error) {
 		return nil, false, err
 	}
 	defer func() { _ = f.Close() }()
+	if c.ttl > 0 {
+		st, serr := f.Stat()
+		if serr != nil {
+			return nil, false, serr
+		}
+		if time.Since(st.ModTime()) >= c.ttl {
+			// Expired: remove it so the next request writes a fresh variant.
+			_ = f.Close()
+			_ = os.Remove(file)
+			return nil, false, nil
+		}
+	}
 	data, err := io.ReadAll(io.LimitReader(f, c.maxEntry+1))
 	if err != nil {
 		return nil, false, err

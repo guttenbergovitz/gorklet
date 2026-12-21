@@ -33,6 +33,12 @@ type Server struct {
 type Cache struct {
 	Dir           string `toml:"dir"`
 	MaxEntryBytes int64  `toml:"max_entry_bytes"`
+	// MaxTotalBytes is an optional disk budget; the oldest entries are evicted above it.
+	MaxTotalBytes *int64 `toml:"max_total_bytes"`
+	// TTLSecs is an optional entry lifetime, enforced on reads and by sweeps.
+	TTLSecs *int64 `toml:"ttl_secs"`
+	// SweepIntervalSecs is the period between eviction sweeps when a budget or TTL is set.
+	SweepIntervalSecs int64 `toml:"sweep_interval_secs"`
 }
 
 type Limits struct {
@@ -157,7 +163,7 @@ func Default() Config {
 			MetricsEnabled: true,
 			LogFormat:      "pretty",
 		},
-		Cache: Cache{Dir: "./cache", MaxEntryBytes: 50 << 20},
+		Cache: Cache{Dir: "./cache", MaxEntryBytes: 50 << 20, SweepIntervalSecs: 300},
 		Limits: Limits{
 			MaxInputBytes: 50 << 20, MaxSourceDimension: 16384, MaxTargetDimension: 8192, MaxDecodedPixels: 50_000_000,
 			MaxConcurrentTransforms: 8, MaxConcurrentFetches: 32, MaxPendingTransforms: 64,
@@ -224,6 +230,15 @@ func (c Config) Validate() error {
 	}
 	if c.Cache.MaxEntryBytes <= 0 {
 		add("cache.max_entry_bytes must be > 0")
+	}
+	if c.Cache.MaxTotalBytes != nil && *c.Cache.MaxTotalBytes < c.Cache.MaxEntryBytes {
+		add("cache.max_total_bytes must be at least cache.max_entry_bytes")
+	}
+	if c.Cache.TTLSecs != nil && *c.Cache.TTLSecs <= 0 {
+		add("cache.ttl_secs must be greater than zero when set")
+	}
+	if c.Cache.SweepIntervalSecs <= 0 {
+		add("cache.sweep_interval_secs must be greater than zero")
 	}
 	if c.Limits.MaxInputBytes <= 0 || c.Limits.MaxSourceDimension <= 0 ||
 		c.Limits.MaxTargetDimension <= 0 || c.Limits.MaxDecodedPixels <= 0 {
