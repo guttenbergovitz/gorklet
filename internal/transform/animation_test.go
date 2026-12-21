@@ -56,7 +56,7 @@ func TestAnimatedFormatWebPFlag(t *testing.T) {
 }
 
 func TestFirstFrameDecodesAnimatedGIF(t *testing.T) {
-	img, err := Decode(animatedGIF(t, 3), 1<<20)
+	img, err := Decode(animatedGIF(t, 3), Limits{MaxSourceDimension: 1 << 16, MaxPixels: 1 << 20})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestFirstFrameDecodesAnimatedGIF(t *testing.T) {
 }
 
 func TestGuardHeaderRefusesOversize(t *testing.T) {
-	if err := GuardHeader(animatedGIF(t, 1), 10); !errors.Is(err, ErrTooManyPixels) {
+	if err := GuardHeader(animatedGIF(t, 1), Limits{MaxSourceDimension: 1 << 16, MaxPixels: 10}); !errors.Is(err, ErrTooManyPixels) {
 		t.Fatalf("64 px image over a 10 px limit: got %v", err)
 	}
 }
@@ -84,7 +84,7 @@ func TestFirstFrameDecodesAnimatedWebP(t *testing.T) {
 	if err != nil || w != 160 || h != 120 {
 		t.Fatalf("canvas dims %dx%d, %v", w, h, err)
 	}
-	img, err := Decode(src, 1<<20)
+	img, err := Decode(src, Limits{MaxSourceDimension: 1 << 16, MaxPixels: 1 << 20})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,11 +104,11 @@ func TestFirstFramePlacedAtOffset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	frame, err := Decode(frameSrc, 1<<20)
+	frame, err := Decode(frameSrc, Limits{MaxSourceDimension: 1 << 16, MaxPixels: 1 << 20})
 	if err != nil {
 		t.Fatal(err)
 	}
-	canvas, err := Decode(canvasSrc, 1<<20)
+	canvas, err := Decode(canvasSrc, Limits{MaxSourceDimension: 1 << 16, MaxPixels: 1 << 20})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,11 +139,11 @@ func TestFirstFrameBlendsFrameWithAlpha(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	frame, err := Decode(frameSrc, 1<<20)
+	frame, err := Decode(frameSrc, Limits{MaxSourceDimension: 1 << 16, MaxPixels: 1 << 20})
 	if err != nil {
 		t.Fatal(err)
 	}
-	canvas, err := Decode(canvasSrc, 1<<20)
+	canvas, err := Decode(canvasSrc, Limits{MaxSourceDimension: 1 << 16, MaxPixels: 1 << 20})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +170,7 @@ func TestFirstFrameRefusesFrameOutsideCanvas(t *testing.T) {
 	}
 	mod := append([]byte{}, src...)
 	mod[i+8] = 50
-	if _, err := Decode(mod, 1<<20); !errors.Is(err, ErrUnsupportedMedia) {
+	if _, err := Decode(mod, Limits{MaxSourceDimension: 1 << 16, MaxPixels: 1 << 20}); !errors.Is(err, ErrUnsupportedMedia) {
 		t.Fatalf("frame outside canvas: got %v, want ErrUnsupportedMedia", err)
 	}
 }

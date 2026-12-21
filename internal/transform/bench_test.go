@@ -49,11 +49,11 @@ func BenchmarkTransform1600x900To800w(b *testing.B) {
 		b.Run(c.name, func(b *testing.B) {
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
-				img, err := Decode(src, 50_000_000)
+				img, err := Decode(src, Limits{MaxSourceDimension: 16384, MaxPixels: 50_000_000})
 				if err != nil {
 					b.Fatal(err)
 				}
-				if _, err := Process(img, c.s, nil); err != nil {
+				if _, err := Process(img, c.s, nil, Limits{MaxSourceDimension: 16384, MaxPixels: 50_000_000}); err != nil {
 					b.Fatal(err)
 				}
 			}
