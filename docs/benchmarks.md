@@ -21,16 +21,23 @@ cargo bench --bench cache_evict   -- --warm-up-time 2 --measurement-time 5
 Decode, resize and encode, one request's work. Same pixel formula on both sides; each
 encodes its own JPEG source, so decoder input differs slightly.
 
-| Case | murklet (Criterion, median) | gorklet (`BenchmarkTransform1600x900To800w`, median of 3) | ratio |
-| --- | --- | --- | --- |
-| JPEG, Lanczos | 27.1 ms | 59.4 ms | 2.2× |
-| JPEG, linear | 21.6 ms | 53.9 ms | 2.5× |
-| WebP (lossless), Lanczos | 20.9 ms | 144.7 ms | 6.9× |
+| Case | murklet (Criterion, median) | gorklet before fir port (`imaging`, median of 3) | gorklet with fir port (best observed) | ratio, fir port vs murklet |
+| --- | --- | --- | --- | --- |
+| JPEG, Lanczos | 27.1 ms | 59.4 ms | 93 ms | 3.4× |
+| JPEG, linear | 21.6 ms | 53.9 ms | 70 ms | 3.2× |
+| WebP (lossless), Lanczos | 20.9 ms | 144.7 ms | 126 ms | 6.0× |
 
-Where gorklet's WebP time goes (CPU profile, WebP case): about half in go-webp's lossless
-encoder at effort level 6, about 17% in `imaging` resampling, about 7% in JPEG decoding.
-The WebP gap is an encoder choice (effort level and encoder), not the resampler. Murklet's
-WebP encoder is a different implementation, so output sizes differ as well.
+The fir port column is the best of all runs taken on the same machine, while its load average
+moved between 5 and 16 from other processes. Individual runs of the same case ranged from
+about 93 to 121 ms (JPEG Lanczos) and from 70 to 129 ms (JPEG linear); treat the figures as
+approximate. The port is exact (it matches murklet pixel for pixel), but it is scalar Go
+without SIMD, which is why resize is slower than the library it replaces. Murklet's
+resize uses SIMD (NEON on this machine).
+
+Where gorklet's WebP time went before the port (CPU profile, WebP case): about half in
+go-webp's lossless encoder at effort level 6, about 17% in `imaging` resampling, about 7% in
+JPEG decoding. The WebP gap is mostly an encoder choice (effort level and encoder), not the
+resampler. Murklet's WebP encoder is a different implementation, so output sizes differ as well.
 
 ## Cache eviction
 

@@ -42,7 +42,7 @@ Latest results:
 
 ## Known differences from murklet (open or accepted)
 
-- **Resampling is a port, not the library.** `internal/transform/fir.go` ports the fast_image_resize 5.1.4 U8x4 path murklet uses: premultiply, vertical-then-horizontal convolution with normalised i16 weights, un-premultiply; nearest copies pixels with no alpha step. Matches murklet pixel for pixel (+Inf) on lossless sources for every filter tested, with and without alpha. The scalar path is ported; SIMD is not, and the scalar result matched.
+- **Resampling is a port, not the library.** `internal/transform/fir.go` ports the fast_image_resize 5.1.4 U8x4 path murklet uses: premultiply, vertical-then-horizontal convolution with normalised i16 weights, un-premultiply; nearest copies pixels with no alpha step. Matches murklet pixel for pixel (+Inf) on lossless sources for every filter tested, with and without alpha. The scalar path is ported; SIMD is not, and the scalar result matched. Cost: resize is slower than murklet's SIMD resize (see docs/benchmarks.md). Accepted for now; SIMD is the next step only if profiling under real load shows the CPU is the bottleneck.
 - **Encoder bytes.** WebP, PNG, JPEG and AVIF encoders differ, so byte sizes differ (e.g. WebP 80 kB vs 104 kB, both lossless). Pixels and headers match; `X-Processed-Size` and `X-Size-Reduction` follow the encoder.
 - **Lossy sources.** Resize of a JPEG-decoded source differs from murklet by about 50–60 dB, because the Go JPEG decoder differs from the Rust one. The resampler is exact on identical input.
 - **Tint.** About 35 dB against murklet; the formula is integer and identical, so the gap is most likely JPEG codec differences. To check when measuring the next codec change.
