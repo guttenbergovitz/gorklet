@@ -42,9 +42,9 @@ Latest results:
 
 ## Known differences from murklet (open or accepted)
 
-- **Partial alpha resampling (`gork-to7`, open).** murklet resamples premultiplied RGBA through `fast_image_resize`. We resample straight alpha with `imaging`. On `alchemy.png`, composited over white the PSNR is 42–51 dB, and raw RGB 13–20 dB because the colour under transparent pixels is not visible. An attempt to premultiply with fir's exact integer arithmetic scored worse (36–43 dB composited) and was reverted. Matching murklet would need a bit-exact port of fir's convolution.
+- **Resampling is a port, not the library.** `internal/transform/fir.go` ports the fast_image_resize 5.1.4 U8x4 path murklet uses: premultiply, vertical-then-horizontal convolution with normalised i16 weights, un-premultiply; nearest copies pixels with no alpha step. Matches murklet pixel for pixel (+Inf) on lossless sources for every filter tested, with and without alpha. The scalar path is ported; SIMD is not, and the scalar result matched.
 - **Encoder bytes.** WebP, PNG, JPEG and AVIF encoders differ, so byte sizes differ (e.g. WebP 80 kB vs 104 kB, both lossless). Pixels and headers match; `X-Processed-Size` and `X-Size-Reduction` follow the encoder.
-- **Resampling.** `imaging` instead of `fast_image_resize`: same kernel family, no SIMD, results differ by a few LSB. Watermark resize also goes through `imaging`.
+- **Lossy sources.** Resize of a JPEG-decoded source differs from murklet by about 50–60 dB, because the Go JPEG decoder differs from the Rust one. The resampler is exact on identical input.
 - **Tint.** About 35 dB against murklet; the formula is integer and identical, so the gap is most likely JPEG codec differences. To check when measuring the next codec change.
 - **Coalesced requests.** Followers report `X-Cache: HIT`, as murklet does, although the contract text says only HIT and MISS.
 - **Cache identity.** Keys match murklet exactly. A render-version marker (`.gorklet-render`, `cache.RenderVersion`) clears the variant cache at startup when rendering changes (ADR 0006). The cache root must not be shared with murklet.
@@ -65,7 +65,6 @@ Latest results:
 
 ## Open work (beads)
 
-- `gork-to7` partial alpha resampling (see above).
 - `gork-mim` benchmarks for transform, cache and resize, with a murklet comparison.
 - `gork-xy0` OpenAPI contract: in progress; the response test runs against the spec.
 
@@ -75,7 +74,7 @@ Latest results:
 | --- | --- |
 | axum / hyper | `net/http` (Go 1.22+ routing with methods) |
 | tokio, `spawn_blocking` | goroutines, `golang.org/x/sync` (semaphore, singleflight) |
-| `image` + `fast_image_resize` (SIMD) | `disintegration/imaging` kernels; no SIMD |
+| `image` + `fast_image_resize` (SIMD) | `internal/transform/fir.go`, a port of the U8x4 path; scalar, no SIMD |
 | `image` decode/encode JPEG, PNG, GIF | stdlib `image/jpeg`, `image/png`, `image/gif`, with EXIF read in `internal/transform` |
 | WebP | `github.com/kolesa-team/go-webp/v2` (pure Go, lossless as murklet) |
 | `ravif` / `rav1e` AVIF | `github.com/gen2brain/gav1d/avif` (pure Go) |
