@@ -229,6 +229,40 @@ func mustPNG(t *testing.T) []byte {
 	return buf.Bytes()
 }
 
+func TestDiagnosticHeadersOnMissOnly(t *testing.T) {
+	s, _ := newTestServer(t, "", "", false)
+	s.cfg.Server.DiagnosticHeaders = true
+	h := s.Handler()
+
+	miss := get(t, h, "/load?url=sample.png&w=20&f=png", nil)
+	if miss.Header().Get("X-Cache") != "MISS" {
+		t.Fatalf("first request: %s", miss.Header().Get("X-Cache"))
+	}
+	if miss.Header().Get("X-Original-Width") != "40" || miss.Header().Get("X-Processed-Width") != "20" {
+		t.Fatalf("dimensions: %v", miss.Header())
+	}
+	if miss.Header().Get("X-Format") != "png" || miss.Header().Get("X-Resize-Filter") != "lanczos (auto-selected)" {
+		t.Fatalf("format or filter: %v", miss.Header())
+	}
+	if miss.Header().Get("X-Quality") != "75" {
+		t.Fatalf("quality: %s", miss.Header().Get("X-Quality"))
+	}
+
+	hit := get(t, h, "/load?url=sample.png&w=20&f=png", nil)
+	if hit.Header().Get("X-Cache") != "HIT" || hit.Header().Get("X-Original-Width") != "" {
+		t.Fatalf("hit must carry no diagnostics: %v", hit.Header())
+	}
+}
+
+func TestSizeReduction(t *testing.T) {
+	cases := map[[2]int]string{{0, 0}: "0.00%", {1000, 250}: "75.00%", {100, 150}: "-50.00%"}
+	for in, want := range cases {
+		if got := sizeReduction(in[0], in[1]); got != want {
+			t.Errorf("sizeReduction(%d,%d) = %q, want %q", in[0], in[1], got, want)
+		}
+	}
+}
+
 func TestAcceptNegotiation(t *testing.T) {
 	s, _ := newTestServer(t, "", "", true)
 	h := s.Handler()
