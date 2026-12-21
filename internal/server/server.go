@@ -103,7 +103,7 @@ func New(cfg config.Config) (*Server, error) {
 			return nil, err
 		}
 	}
-	wms, err := watermark.Load(cfg.Watermarks, cfg.Limits.MaxInputBytes, cfg.Limits.MaxDecodedPixels)
+	wms, err := watermark.Load(cfg.Watermarks, cfg.Limits.MaxInputBytes, limitsOf(cfg.Limits))
 	if err != nil {
 		return nil, err
 	}
@@ -275,7 +275,7 @@ func (s *Server) produce(ctx context.Context, p plan.Plan) (*rendition, error) {
 	defer releaseTransform()
 
 	if s.cfg.Limits.AnimationPolicy == config.AnimationPassthrough {
-		if err = transform.GuardHeader(raw, s.cfg.Limits.MaxDecodedPixels); err != nil {
+		if err = transform.GuardHeader(raw, limitsOf(s.cfg.Limits)); err != nil {
 			return nil, err
 		}
 		if f, ok := transform.AnimatedFormat(raw); ok {
@@ -283,7 +283,7 @@ func (s *Server) produce(ctx context.Context, p plan.Plan) (*rendition, error) {
 		}
 	}
 
-	img, err := transform.Decode(raw, s.cfg.Limits.MaxDecodedPixels)
+	img, err := transform.Decode(raw, limitsOf(s.cfg.Limits))
 	if err != nil {
 		return nil, err
 	}
@@ -295,7 +295,7 @@ func (s *Server) produce(ctx context.Context, p plan.Plan) (*rendition, error) {
 			return nil, fmt.Errorf("%w: watermark %q is not loaded", spec.ErrInvalid, p.Spec.Watermark.Name)
 		}
 	}
-	res2, err := transform.Process(img, p.Spec, wm)
+	res2, err := transform.Process(img, p.Spec, wm, limitsOf(s.cfg.Limits))
 	if err != nil {
 		return nil, err
 	}
@@ -659,4 +659,12 @@ func contentType(f spec.Format) string {
 func isBusy(err error) bool {
 	var busy limits.Busy
 	return errors.As(err, &busy)
+}
+
+// limitsOf maps the configured source and output bounds onto the transform package.
+func limitsOf(l config.Limits) transform.Limits {
+	return transform.Limits{
+		MaxSourceDimension: l.MaxSourceDimension,
+		MaxPixels:          l.MaxDecodedPixels,
+	}
 }

@@ -5,7 +5,7 @@ vars:
   VERSION:
     sh: git describe --tags --always --dirty 2>/dev/null || echo dev
   # Pinned so every run checks against the same vulnerability database format.
-  GOVULNCHECK: golang.org/x/vuln/cmd/govulncheck@v1.1.4
+  GOVULNCHECK: golang.org/x/vuln/cmd/govulncheck@v1.11.0
   GOLANGCI_PKG: github.com/golangci/golangci-lint/v2/cmd/golangci-lint
   GOLANGCI_VERSION: v2.16.0
   GOLANGCI_NUMBER: 2.16.0

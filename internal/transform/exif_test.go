@@ -62,7 +62,7 @@ func TestPNGWithExifRotatesOnDecode(t *testing.T) {
 	// Insert eXIf before the first IDAT, where murklet's decoder reads it.
 	idat := bytes.Index(src, []byte("IDAT")) - 4
 	before := append(append(append([]byte{}, src[:idat]...), pngChunk("eXIf", tiffWithOrientation(6))...), src[idat:]...)
-	out, err := Decode(before, 1<<20)
+	out, err := Decode(before, Limits{MaxSourceDimension: 1 << 16, MaxPixels: 1 << 20})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +73,7 @@ func TestPNGWithExifRotatesOnDecode(t *testing.T) {
 	// After IDAT murklet does not see it, so the image stays as stored.
 	iend := len(src) - 12
 	after := append(append(append([]byte{}, src[:iend]...), pngChunk("eXIf", tiffWithOrientation(6))...), src[iend:]...)
-	late, err := Decode(after, 1<<20)
+	late, err := Decode(after, Limits{MaxSourceDimension: 1 << 16, MaxPixels: 1 << 20})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func TestPNGWithExifRotatesOnDecode(t *testing.T) {
 		t.Fatalf("eXIf after IDAT must be ignored, got %dx%d", b.Dx(), b.Dy())
 	}
 
-	plain, err := Decode(src, 1<<20)
+	plain, err := Decode(src, Limits{MaxSourceDimension: 1 << 16, MaxPixels: 1 << 20})
 	if err != nil {
 		t.Fatal(err)
 	}

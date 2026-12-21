@@ -27,16 +27,24 @@ var (
 	ErrTooManyPixels    = errors.New("source has too many pixels")
 )
 
-// Decode reads the header first, so an oversized image (more than maxPixels,
-// the decompression-bomb guard) is refused before its pixels are allocated.
-// The result is upright: EXIF orientation is applied for JPEG, PNG and WebP sources,
-// as murklet does.
-func Decode(src []byte, maxPixels int64) (*image.NRGBA, error) {
-	if err := GuardHeader(src, maxPixels); err != nil {
+// Limits bounds what a source may be and what a transform may produce.
+type Limits struct {
+	MaxSourceDimension int   // per axis, as murklet's max_source_dimension
+	MaxPixels          int64 // source pixels (decompression-bomb guard) and output pixels
+}
+
+// Decode reads the header first, so an oversized image is refused before its pixels
+// are allocated. The result is upright: EXIF orientation is applied for JPEG, PNG and
+// WebP sources, as murklet does.
+func Decode(src []byte, lim Limits) (*image.NRGBA, error) {
+	if err := GuardHeader(src, lim); err != nil {
 		return nil, err
 	}
 	if isAnimatedWebP(src) {
 		return animatedFirstFrame(src)
+	}
+	if isGIFHeader(src) {
+		return gifFirstFrame(src)
 	}
 	img, format, err := image.Decode(bytes.NewReader(src))
 	if err != nil {
@@ -55,14 +63,18 @@ type Result struct {
 	AutoFilter bool   // the filter was chosen by default, not requested
 }
 
-// GuardHeader reads only the header and refuses images above maxPixels, before
-// any pixel memory is allocated.
-func GuardHeader(src []byte, maxPixels int64) error {
+// GuardHeader reads only the header and refuses images whose axes exceed
+// MaxSourceDimension or whose pixel count exceeds MaxPixels, before any pixel memory
+// is allocated.
+func GuardHeader(src []byte, lim Limits) error {
 	w, h, err := Dimensions(src)
 	if err != nil {
 		return err
 	}
-	if int64(w)*int64(h) > maxPixels {
+	if w > lim.MaxSourceDimension || h > lim.MaxSourceDimension {
+		return ErrTooManyPixels
+	}
+	if int64(w)*int64(h) > lim.MaxPixels {
 		return ErrTooManyPixels
 	}
 	return nil
@@ -71,11 +83,16 @@ func GuardHeader(src []byte, maxPixels int64) error {
 // Process applies the spec to a decoded (upright) image in murklet's order and
 // encodes the result. wm is the decoded watermark named by s.Watermark, nil when
 // none is requested.
-func Process(src *image.NRGBA, s spec.Spec, wm *image.NRGBA) (Result, error) {
+func Process(src *image.NRGBA, s spec.Spec, wm *image.NRGBA, lim Limits) (Result, error) {
 	img := rotate(src, s.Rotate)
 	img = flip(img, s.Flip)
 
 	p := PlanResize(img.Bounds().Dx(), img.Bounds().Dy(), s)
+	// The aspect-ratio side is not bounded by the request, so the output size is
+	// checked before any output pixel memory is allocated.
+	if int64(p.OutW)*int64(p.OutH) > lim.MaxPixels {
+		return Result{}, ErrTooManyPixels
+	}
 	if p.Crop != nil {
 		img = crop(img, *p.Crop)
 	}
