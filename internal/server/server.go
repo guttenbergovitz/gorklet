@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"image"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -23,6 +24,7 @@ import (
 	"github.com/guttenbergovitz/gorklet/internal/sign"
 	"github.com/guttenbergovitz/gorklet/internal/spec"
 	"github.com/guttenbergovitz/gorklet/internal/transform"
+	"github.com/guttenbergovitz/gorklet/internal/watermark"
 )
 
 // Server holds the origin, cache, metrics and in-flight coalescing state.
@@ -32,6 +34,7 @@ type Server struct {
 	cache   *cache.FS
 	metrics *metrics.Registry
 	group   singleflight.Group
+	wms     *watermark.Registry
 }
 
 // New validates the presets and opens the origin root and cache directory.
@@ -47,7 +50,11 @@ func New(cfg config.Config) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Server{cfg: cfg, origin: o, cache: c, metrics: metrics.New()}, nil
+	wms, err := watermark.Load(cfg.Watermarks, cfg.Limits.MaxInputBytes, cfg.Limits.MaxDecodedPixels)
+	if err != nil {
+		return nil, err
+	}
+	return &Server{cfg: cfg, origin: o, cache: c, metrics: metrics.New(), wms: wms}, nil
 }
 
 // Handler returns the routed HTTP handler.
@@ -153,7 +160,14 @@ func (s *Server) produce(p plan.Plan) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	out, err := transform.Process(img, p.Spec)
+	var wm *image.NRGBA
+	if p.Spec.Watermark != nil {
+		var ok bool
+		if wm, ok = s.wms.Get(p.Spec.Watermark.Name); !ok {
+			return nil, fmt.Errorf("%w: watermark %q is not loaded", spec.ErrInvalid, p.Spec.Watermark.Name)
+		}
+	}
+	out, err := transform.Process(img, p.Spec, wm)
 	if err != nil {
 		return nil, err
 	}
