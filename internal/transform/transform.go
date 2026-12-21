@@ -33,12 +33,15 @@ var (
 // The result is upright: EXIF orientation is applied for JPEG, PNG and WebP sources,
 // as murklet does.
 func Decode(src []byte, maxPixels int64) (*image.NRGBA, error) {
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(src))
-	if err != nil {
-		return nil, ErrUnsupportedMedia
+	if err := GuardHeader(src, maxPixels); err != nil {
+		return nil, err
 	}
-	if int64(cfg.Width)*int64(cfg.Height) > maxPixels {
-		return nil, ErrTooManyPixels
+	if isAnimatedWebP(src) {
+		still, err := firstFrameWebP(src)
+		if err != nil {
+			return nil, err
+		}
+		src = still
 	}
 	img, format, err := image.Decode(bytes.NewReader(src))
 	if err != nil {
@@ -55,6 +58,19 @@ type Result struct {
 	Height     int    // output height
 	Filter     string // resampling filter name, as murklet reports it
 	AutoFilter bool   // the filter was chosen by default, not requested
+}
+
+// GuardHeader reads only the header and refuses images above maxPixels, before
+// any pixel memory is allocated.
+func GuardHeader(src []byte, maxPixels int64) error {
+	w, h, err := Dimensions(src)
+	if err != nil {
+		return err
+	}
+	if int64(w)*int64(h) > maxPixels {
+		return ErrTooManyPixels
+	}
+	return nil
 }
 
 // Process applies the spec to a decoded (upright) image in murklet's order and

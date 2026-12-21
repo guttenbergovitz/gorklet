@@ -52,7 +52,8 @@ Latest results:
 - **Limits.** Byte budget counts exact bytes; murklet rounds to KiB, so our limit is stricter by under 1 KiB per request. No separate in-flight byte gauge.
 - **HTTP body.** A body longer than `Content-Length` is not flagged (Go reads only the declared length); murklet rejects it.
 - **S3.** Only static keys and `AWS_*` variables, as murklet. Signing is verified against the AWS reference vector and against a server-side check, not against live AWS with valid keys.
-- **Animations.** Not implemented (`gork-kb2`, open). Murklet's `animation_policy` (`first_frame`, `passthrough`) is missing; animated input goes through the standard decoders, which yield the first frame.
+- **Animations.** `animation_policy` is implemented: `first_frame` (default) and `passthrough`, as murklet. First frame of animated WebP is extracted from the first ANMF frame; a first frame that does not cover the canvas at offset 0 is refused (415), murklet composites it. Tracked as a beads issue.
+- **GIF output.** Re-encoding to GIF differs (PSNR ~21 dB, also for a still GIF): stdlib `image/gif` instead of the image crate's encoder. Tracked as a beads issue.
 - **Benchmarks.** `testing.B` benchmarks are not written yet (`gork-mim`, open), so murklet comparison of speed is anecdotal: AVIF encode was 3–7× faster in gorklet on the same photos, single runs, no load control.
 
 ## Decisions taken
@@ -65,7 +66,6 @@ Latest results:
 ## Open work (beads)
 
 - `gork-to7` partial alpha resampling (see above).
-- `gork-kb2` animations: `animation_policy` `first_frame` and `passthrough` within limits.
 - `gork-mim` benchmarks for transform, cache and resize, with a murklet comparison.
 - `gork-xy0` OpenAPI contract: in progress; the response test runs against the spec.
 

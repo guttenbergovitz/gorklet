@@ -37,6 +37,7 @@ type result struct {
 	vary   string
 	xcache string
 	body   string // error responses only: the exact text body
+	raw    []byte // 200 responses: the exact bytes, for formats the harness cannot decode
 	img    *image.NRGBA
 	err    error
 }
@@ -67,6 +68,7 @@ func fetch(base, query, accept string) result {
 		r.body = string(body)
 		return r
 	}
+	r.raw = body
 	r.img, r.err = decode(body, r.ctype)
 	return r
 }
@@ -131,7 +133,10 @@ func main() {
 		total++
 		ra, rb := fetch(*a, q, accept), fetch(*b, q, accept)
 		var issues []string
-		if ra.err != nil || rb.err != nil {
+		// Byte-identical 200 responses are equal even when the harness cannot decode
+		// them (animated WebP passthrough): identical bytes decode identically.
+		identical := ra.status == http.StatusOK && rb.status == http.StatusOK && bytes.Equal(ra.raw, rb.raw)
+		if (ra.err != nil || rb.err != nil) && !identical {
 			issues = append(issues, fmt.Sprintf("transport a=%v b=%v", ra.err, rb.err))
 		}
 		if ra.status != rb.status {
