@@ -1,0 +1,21 @@
+# Offline policy suite for murklet-s3.toml. Runs under murklet test-policy and gorklet test-policy.
+
+[[case]]
+name = "s3 source is served by the s3 origin"
+request = "/load?url=s3://products/2026/hero.jpg&w=300&f=webp"
+expect = "allow"
+origin = "s3"
+format = "webp"
+width = 300
+
+[[case]]
+name = "traversal in the key is denied before any request"
+request = "/load?url=s3://products/../x.jpg&w=300"
+expect = "deny"
+reason_contains = "traversal"
+
+[[case]]
+name = "empty key is denied"
+request = "/load?url=s3://&w=300"
+expect = "deny"
+reason_contains = "empty"

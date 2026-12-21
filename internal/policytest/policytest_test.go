@@ -15,6 +15,7 @@ func TestSharedSuites(t *testing.T) {
 		{"presets-only-suite.toml", "murklet-presets-only.toml"},
 		{"negotiation-suite.toml", "murklet-negotiation.toml"},
 		{"http-suite.toml", "murklet-http.toml"},
+		{"s3-suite.toml", "murklet-s3.toml"},
 	}
 	dir := filepath.Join("..", "plan", "testdata")
 	for _, c := range cases {
