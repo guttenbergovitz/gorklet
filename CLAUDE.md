@@ -60,18 +60,34 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 
 ## Build & Test
 
-_Add your build and test commands here_
-
 ```bash
-# Example:
-# npm install
-# npm test
+task check          # fmt, vet, golangci-lint, race tests, govulncheck (all must pass)
+task test           # go test -race ./...
+task test:shuffle   # random order; prints the seed for replay
+task build          # bin/gorklet
+task smoke          # start the binary, check formats, a preset and traversal
+task tools:install  # pinned golangci-lint v2.16.0, needed once for task lint
 ```
+
+Fuzz targets: `go test -run '^$' -fuzz FuzzParse -fuzztime 30s ./internal/spec`
+(also `./internal/origin`, `./internal/sign`, `./internal/config`).
+
+Compatibility against murklet: `go run ./tools/compat -a <murklet url> -b <gorklet url> -q queries.txt`.
+Golden rows in `internal/plan/testdata/murklet_golden.tsv` come from `murklet explain`.
 
 ## Architecture Overview
 
-_Add a brief overview of your project architecture_
+See README.md (layout table) and PLAN.md. Request flow: `server` parses the query
+(`spec`), `plan` resolves presets and policy with no I/O, `limits` admits the
+request, `origin` fetches the source through a bounded reader, `transform`
+produces the variant, `cache` stores it under murklet's layout.
 
 ## Conventions & Patterns
 
-_Add your project-specific conventions here_
+- Parity first: copy behaviour from murklet's source (`murklet/src`), not from memory; verify with golden tests and the compat harness.
+- Match murklet's arithmetic: explicit `float32` where murklet rounds per step, so FMA fusion does not change results.
+- No cgo. New dependencies need a reason that the standard library or existing modules do not cover.
+- Semantic commits (`feat`, `fix`, `test`, `docs`, `build`, `chore`, `merge`). No tool attribution in commit messages.
+- Git flow: `feature/*` from `develop`, `--no-ff` merge, delete the branch; `main` only at release.
+- Work is tracked in beads (`bd`), local only; do not push beads data.
+- Every deviation from murklet goes in PLAN.md and in the relevant beads issue, with the measured number.
