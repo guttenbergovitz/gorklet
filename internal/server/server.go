@@ -1,0 +1,298 @@
+// Package server is the HTTP layer: /healthz, GET /load, POST /cache/cleanup,
+// and GET /metrics.
+package server
+
+import (
+	"crypto/subtle"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/zeebo/blake3"
+	"golang.org/x/sync/singleflight"
+
+	"github.com/guttenbergovitz/gorklet/internal/cache"
+	"github.com/guttenbergovitz/gorklet/internal/config"
+	"github.com/guttenbergovitz/gorklet/internal/metrics"
+	"github.com/guttenbergovitz/gorklet/internal/origin"
+	"github.com/guttenbergovitz/gorklet/internal/plan"
+	"github.com/guttenbergovitz/gorklet/internal/sign"
+	"github.com/guttenbergovitz/gorklet/internal/spec"
+	"github.com/guttenbergovitz/gorklet/internal/transform"
+)
+
+// Server holds the origin, cache, metrics and in-flight coalescing state.
+type Server struct {
+	cfg     config.Config
+	origin  *origin.Local
+	cache   *cache.FS
+	metrics *metrics.Registry
+	group   singleflight.Group
+}
+
+// New validates the presets and opens the origin root and cache directory.
+func New(cfg config.Config) (*Server, error) {
+	if err := plan.ValidatePresets(cfg); err != nil {
+		return nil, err
+	}
+	o, err := origin.NewLocal(cfg.Origins.Local.Root, cfg.Limits.MaxInputBytes)
+	if err != nil {
+		return nil, err
+	}
+	c, err := cache.NewFS(cfg.Cache.Dir, cfg.Cache.MaxEntryBytes)
+	if err != nil {
+		return nil, err
+	}
+	return &Server{cfg: cfg, origin: o, cache: c, metrics: metrics.New()}, nil
+}
+
+// Handler returns the routed HTTP handler.
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = w.Write([]byte("ok\n"))
+	})
+	mux.HandleFunc("GET /load", s.load)
+	mux.HandleFunc("POST /cache/cleanup", s.cleanup)
+	if s.cfg.Server.MetricsEnabled {
+		mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+			s.metrics.Write(w)
+		})
+	}
+	return mux
+}
+
+func (s *Server) load(w http.ResponseWriter, r *http.Request) {
+	start := time.Now()
+	if s.cfg.Server.SigningSecret != "" {
+		if err := sign.Verify([]byte(s.cfg.Server.SigningSecret), r.URL.RawQuery); err != nil {
+			s.fail(w, start, "none", http.StatusUnauthorized, "signature required or invalid")
+			return
+		}
+	}
+
+	p, err := plan.Resolve(s.cfg, r.URL.Query(), r.Header.Get("Accept"))
+	if err != nil {
+		s.fail(w, start, "none", errStatus(err), err.Error())
+		return
+	}
+
+	data, hit, shared, err := s.get(p)
+	if err != nil {
+		s.fail(w, start, "none", transformStatus(err), userMessage(err))
+		return
+	}
+
+	cacheLabel := "miss"
+	switch {
+	case hit:
+		cacheLabel = "hit"
+	case shared:
+		cacheLabel = "coalesced"
+	}
+	etag := etagOf(data)
+	h := w.Header()
+	h.Set("ETag", etag)
+	h.Set("Cache-Control", s.cfg.Server.CacheControl)
+	h.Set("X-Cache", map[string]string{"hit": "HIT", "miss": "MISS", "coalesced": "MISS"}[cacheLabel])
+	if p.Negotiated {
+		h.Set("Vary", "Accept")
+	}
+	if inm := r.Header.Get("If-None-Match"); inm != "" && inm == etag {
+		s.record(start, cacheLabel, p, http.StatusNotModified)
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	h.Set("Content-Type", contentType(p.Spec.Format))
+	h.Set("Content-Length", strconv.Itoa(len(data)))
+	s.record(start, cacheLabel, p, http.StatusOK)
+	w.WriteHeader(http.StatusOK)
+	if r.Method != http.MethodHead {
+		_, _ = w.Write(data)
+	}
+}
+
+// get returns the variant bytes from cache, or produces them once per digest.
+// It reports whether the cache hit and whether this caller shared another's work.
+func (s *Server) get(p plan.Plan) (data []byte, hit, shared bool, err error) {
+	data, hit, err = s.cache.Get(p.Key)
+	if err != nil {
+		s.metrics.CacheError()
+		slog.Error("cache read", "err", err)
+		hit = false
+	}
+	if hit {
+		return data, true, false, nil
+	}
+	v, err, shared := s.group.Do(p.Key.Digest, func() (any, error) {
+		return s.produce(p)
+	})
+	if err != nil {
+		return nil, false, shared, err
+	}
+	return v.([]byte), false, shared, nil
+}
+
+// produce runs on a cache miss, once per digest thanks to singleflight.
+func (s *Server) produce(p plan.Plan) ([]byte, error) {
+	end := s.metrics.BeginTransform()
+	defer end()
+	t0 := time.Now()
+
+	raw, err := s.origin.Fetch(p.Source)
+	if err != nil {
+		return nil, err
+	}
+	img, err := transform.Decode(raw, s.cfg.Limits.MaxDecodedPixels)
+	if err != nil {
+		return nil, err
+	}
+	out, err := transform.Process(img, p.Spec)
+	if err != nil {
+		return nil, err
+	}
+	s.metrics.ObserveDuration(time.Since(t0).Seconds())
+	s.metrics.Transform(p.Origin, string(p.Spec.Format))
+	if err := s.cache.Put(p.Key, out); err != nil {
+		// A failed cache write does not fail the request.
+		s.metrics.CacheError()
+		slog.Error("cache write", "err", err)
+	}
+	return out, nil
+}
+
+func (s *Server) cleanup(w http.ResponseWriter, r *http.Request) {
+	tok := s.cfg.Server.CleanupToken
+	got := r.Header.Get("X-Cache-Cleanup-Token")
+	if tok == "" || subtle.ConstantTimeCompare([]byte(tok), []byte(got)) != 1 {
+		httpError(w, http.StatusUnauthorized, "missing or invalid cleanup token")
+		return
+	}
+	if r.URL.Query().Has("url") {
+		// Per-source purge needs a source index; not in this milestone.
+		httpError(w, http.StatusNotImplemented, "per-url purge is not implemented")
+		return
+	}
+	n, err := s.cache.Cleanup()
+	if err != nil {
+		slog.Error("cache cleanup", "err", err)
+		httpError(w, http.StatusInternalServerError, "cleanup failed")
+		return
+	}
+	s.metrics.CacheCleanup()
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = fmt.Fprintf(w, "{\"removed\":%d}\n", n)
+}
+
+// fail writes an error response and records it.
+func (s *Server) fail(w http.ResponseWriter, start time.Time, cache string, code int, msg string) {
+	httpError(w, code, msg)
+	s.metrics.Load(cache, statusLabel(code))
+	slog.Info("load", "cache", cache, "status", code, "duration_ms", ms(start))
+}
+
+// record logs and counts a successful /load response.
+func (s *Server) record(start time.Time, cache string, p plan.Plan, code int) {
+	s.metrics.Load(cache, statusLabel(code))
+	slog.Info("load",
+		"origin", p.Origin,
+		"format", string(p.Spec.Format),
+		"cache", cache,
+		"status", code,
+		"duration_ms", ms(start),
+	)
+}
+
+func ms(start time.Time) float64 {
+	return float64(time.Since(start).Microseconds()) / 1000
+}
+
+func statusLabel(code int) string {
+	switch {
+	case code == http.StatusNotModified:
+		return "304"
+	case code >= 500:
+		return "5xx"
+	case code >= 400:
+		return "4xx"
+	}
+	return "200"
+}
+
+// errStatus maps a plan error to an HTTP status.
+func errStatus(err error) int {
+	switch {
+	case errors.Is(err, plan.ErrRemoteDisabled):
+		return http.StatusForbidden
+	case errors.Is(err, origin.ErrInvalidPath), errors.Is(err, spec.ErrInvalid):
+		return http.StatusBadRequest
+	}
+	return http.StatusInternalServerError
+}
+
+// transformStatus maps a fetch, decode or encode error to an HTTP status.
+func transformStatus(err error) int {
+	switch {
+	case errors.Is(err, origin.ErrInvalidPath):
+		return http.StatusBadRequest
+	case errors.Is(err, origin.ErrNotFound):
+		return http.StatusNotFound
+	case errors.Is(err, origin.ErrPathEscape), errors.Is(err, origin.ErrNotRegular):
+		return http.StatusForbidden
+	case errors.Is(err, origin.ErrTooLarge), errors.Is(err, transform.ErrTooManyPixels), errors.Is(err, cache.ErrTooLarge):
+		return http.StatusRequestEntityTooLarge
+	case errors.Is(err, transform.ErrUnsupportedMedia):
+		return http.StatusUnsupportedMediaType
+	}
+	return http.StatusInternalServerError
+}
+
+// userMessage is the client-facing text; internal errors never leak details.
+func userMessage(err error) string {
+	switch transformStatus(err) {
+	case http.StatusBadRequest:
+		return "invalid source path"
+	case http.StatusNotFound:
+		return "source not found"
+	case http.StatusForbidden:
+		return "source not allowed"
+	case http.StatusRequestEntityTooLarge:
+		return "source or output too large"
+	case http.StatusUnsupportedMediaType:
+		return "unsupported source image"
+	}
+	slog.Error("transform", "err", err)
+	return "processing failed"
+}
+
+func httpError(w http.ResponseWriter, code int, msg string) {
+	http.Error(w, msg, code)
+}
+
+// etagOf is a strong ETag: 32 hex chars of BLAKE3 over the variant bytes.
+func etagOf(data []byte) string {
+	sum := blake3.Sum256(data)
+	return `"` + hex.EncodeToString(sum[:16]) + `"`
+}
+
+func contentType(f spec.Format) string {
+	switch f {
+	case spec.JPEG:
+		return "image/jpeg"
+	case spec.PNG:
+		return "image/png"
+	case spec.GIF:
+		return "image/gif"
+	case spec.WebP:
+		return "image/webp"
+	case spec.AVIF:
+		return "image/avif"
+	}
+	return "application/octet-stream"
+}

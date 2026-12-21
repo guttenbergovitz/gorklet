@@ -1,0 +1,192 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"image"
+	"image/color"
+	"image/png"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/guttenbergovitz/gorklet/internal/config"
+	"github.com/guttenbergovitz/gorklet/internal/sign"
+)
+
+func newTestServer(t *testing.T, secret, token string, negotiate bool) (*Server, string) {
+	t.Helper()
+	root := t.TempDir()
+	img := image.NewNRGBA(image.Rect(0, 0, 40, 20))
+	for x := 0; x < 40; x++ {
+		for y := 0; y < 20; y++ {
+			img.Set(x, y, color.NRGBA{R: uint8(x * 6), G: uint8(y * 12), B: 90, A: 255})
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "sample.png"), buf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Default()
+	cfg.Origins.Local.Root = root
+	cfg.Cache.Dir = t.TempDir()
+	cfg.Limits.MaxInputBytes = 1 << 20
+	cfg.Cache.MaxEntryBytes = 1 << 20
+	cfg.Server.SigningSecret = secret
+	cfg.Server.CleanupToken = token
+	cfg.Server.AcceptNegotiation = negotiate
+	s, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s, root
+}
+
+func get(t *testing.T, h http.Handler, target string, hdr map[string]string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, target, nil)
+	for k, v := range hdr {
+		req.Header.Set(k, v)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestLoadResizesAndCaches(t *testing.T) {
+	s, _ := newTestServer(t, "", "", false)
+	h := s.Handler()
+
+	rec := get(t, h, "/load?url=sample.png&w=20&f=png", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+	if rec.Header().Get("X-Cache") != "MISS" || rec.Header().Get("Content-Type") != "image/png" {
+		t.Fatalf("headers: %v", rec.Header())
+	}
+	cfg, err := png.DecodeConfig(rec.Body)
+	if err != nil || cfg.Width != 20 || cfg.Height != 10 {
+		t.Fatalf("want 20x10 (aspect kept), got %+v err %v", cfg, err)
+	}
+
+	rec2 := get(t, h, "/load?url=sample.png&w=20&f=png", nil)
+	if rec2.Header().Get("X-Cache") != "HIT" {
+		t.Fatalf("second request should be HIT")
+	}
+	etag := rec2.Header().Get("ETag")
+	rec3 := get(t, h, "/load?url=sample.png&w=20&f=png", map[string]string{"If-None-Match": etag})
+	if rec3.Code != http.StatusNotModified {
+		t.Fatalf("want 304, got %d", rec3.Code)
+	}
+}
+
+func TestLoadEncodesAllFormats(t *testing.T) {
+	s, _ := newTestServer(t, "", "", false)
+	h := s.Handler()
+	for _, f := range []string{"jpg", "png", "gif", "webp", "avif"} {
+		rec := get(t, h, "/load?url=sample.png&w=16&f="+f, nil)
+		if rec.Code != http.StatusOK {
+			t.Errorf("f=%s: status %d: %s", f, rec.Code, rec.Body.String())
+		}
+	}
+}
+
+func TestLoadErrors(t *testing.T) {
+	s, root := newTestServer(t, "", "", false)
+	h := s.Handler()
+	if err := os.WriteFile(filepath.Join(root, "bad.png"), []byte("not an image"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cases := map[string]int{
+		"/load":                               400,
+		"/load?url=sample.png&w=9000":         400,
+		"/load?url=sample.png&q=0":            400,
+		"/load?url=sample.png&f=bmp":          400,
+		"/load?url=sample.png&filter=bogus":   400,
+		"/load?url=../etc/passwd":             400,
+		"/load?url=%2Fetc%2Fpasswd":           400,
+		"/load?url=missing.png":               404,
+		"/load?url=bad.png":                   415,
+		"/load?url=https://example.com/a.png": 403,
+	}
+	for target, want := range cases {
+		if got := get(t, h, target, nil).Code; got != want {
+			t.Errorf("%s: want %d got %d", target, want, got)
+		}
+	}
+}
+
+func TestSymlinkEscapeRejected(t *testing.T) {
+	s, root := newTestServer(t, "", "", false)
+	outside := t.TempDir()
+	if err := os.WriteFile(filepath.Join(outside, "secret.png"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(outside, "secret.png"), filepath.Join(root, "link.png")); err != nil {
+		t.Skip("symlinks unsupported:", err)
+	}
+	if code := get(t, s.Handler(), "/load?url=link.png", nil).Code; code != http.StatusForbidden {
+		t.Fatalf("symlink escape: want 403 got %d", code)
+	}
+}
+
+func TestSigning(t *testing.T) {
+	s, _ := newTestServer(t, "topsecret", "", false)
+	h := s.Handler()
+	q := "url=sample.png&w=10&f=png"
+	if code := get(t, h, "/load?"+q, nil).Code; code != http.StatusUnauthorized {
+		t.Fatalf("unsigned: want 401 got %d", code)
+	}
+	sig, err := sign.Sign([]byte("topsecret"), q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code := get(t, h, "/load?"+q+"&sig="+sig, nil).Code; code != http.StatusOK {
+		t.Fatalf("signed: want 200 got %d", code)
+	}
+	if code := get(t, h, "/load?"+q+"&sig="+strings.Repeat("0", 64), nil).Code; code != http.StatusUnauthorized {
+		t.Fatalf("bad sig: want 401 got %d", code)
+	}
+}
+
+func TestCleanup(t *testing.T) {
+	s, _ := newTestServer(t, "", "tok", false)
+	h := s.Handler()
+	get(t, h, "/load?url=sample.png&w=10&f=png", nil)
+
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/cache/cleanup", nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("no token: want 401 got %d", rec.Code)
+	}
+	req = httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/cache/cleanup", nil)
+	req.Header.Set("X-Cache-Cleanup-Token", "tok")
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"removed":1`) {
+		t.Fatalf("cleanup: %d %s", rec.Code, rec.Body.String())
+	}
+	if get(t, h, "/load?url=sample.png&w=10&f=png", nil).Header().Get("X-Cache") != "MISS" {
+		t.Fatal("entry should be gone after cleanup")
+	}
+}
+
+func TestAcceptNegotiation(t *testing.T) {
+	s, _ := newTestServer(t, "", "", true)
+	h := s.Handler()
+	rec := get(t, h, "/load?url=sample.png&w=10", map[string]string{"Accept": "image/webp,image/*;q=0.8"})
+	if rec.Header().Get("Content-Type") != "image/webp" || rec.Header().Get("Vary") != "Accept" {
+		t.Fatalf("want webp + Vary, got %v", rec.Header())
+	}
+	rec = get(t, h, "/load?url=sample.png&w=10&f=png", map[string]string{"Accept": "image/webp"})
+	if rec.Header().Get("Vary") != "" {
+		t.Fatal("explicit f must not emit Vary")
+	}
+}
