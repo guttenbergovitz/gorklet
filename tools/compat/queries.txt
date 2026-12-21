@@ -1,5 +1,5 @@
 # Compatibility queries for tools/compat. Run against murklet and gorklet on the same
-# corpus (see PLAN.md, section Zgodność). Lines starting with # are ignored.
+# corpus (see PLAN.md, section Measured compatibility). Lines starting with # are ignored.
 url=loubna-1.jpg&f=jpg
 url=loubna-1.jpg&w=300&f=png
 url=loubna-1.jpg&h=150&f=webp
