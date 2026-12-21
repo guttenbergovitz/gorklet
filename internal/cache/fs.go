@@ -169,8 +169,10 @@ func syncDir(dir string) error {
 	return cerr
 }
 
-// Cleanup removes every entry and shard directory, keeping root. It returns
-// the number of files removed.
+// Cleanup removes gorklet's shard directories and their entries. It returns the
+// number of files removed. Anything else in root (the render marker, or files
+// that are not the cache's) is left alone, so pointing the cache at a shared
+// directory cannot delete the other contents.
 func (c *FS) Cleanup() (int64, error) {
 	var n int64
 	entries, err := os.ReadDir(c.root)
@@ -178,23 +180,37 @@ func (c *FS) Cleanup() (int64, error) {
 		return 0, err
 	}
 	for _, e := range entries {
+		if !e.IsDir() || !isShardName(e.Name()) {
+			continue
+		}
 		p := filepath.Join(c.root, e.Name())
-		if e.IsDir() {
-			err := filepath.WalkDir(p, func(_ string, d os.DirEntry, err error) error {
-				if err == nil && !d.IsDir() {
-					n++
-				}
-				return err
-			})
-			if err != nil {
-				return n, err
+		err := filepath.WalkDir(p, func(_ string, d os.DirEntry, err error) error {
+			if err == nil && !d.IsDir() {
+				n++
 			}
-		} else {
-			n++
+			return err
+		})
+		if err != nil {
+			return n, err
 		}
 		if err := os.RemoveAll(p); err != nil {
 			return n, err
 		}
 	}
 	return n, nil
+}
+
+// isShardName reports whether name is a shard directory: two lowercase hex
+// digits, the first two characters of a source digest.
+func isShardName(name string) bool {
+	if len(name) != 2 {
+		return false
+	}
+	for i := 0; i < 2; i++ {
+		c := name[i]
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
 }
