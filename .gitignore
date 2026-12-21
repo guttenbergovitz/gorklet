@@ -9,3 +9,11 @@
 .beads-credential-key
 .beads/proxieddb/
 *.gate.lock*
+
+# Beads issue tracker is local-only: not pushed, not shared via git.
+# Agent tool settings and hooks stay local too.
+/.beads/
+/.agents/
+/.claude/
+/.codex/
+/.cursor/
