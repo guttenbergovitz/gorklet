@@ -36,15 +36,20 @@ type result struct {
 	cc     string
 	vary   string
 	xcache string
+	body   string // error responses only: the exact text body
+	raw    []byte // 200 responses: the exact bytes, for formats the harness cannot decode
 	img    *image.NRGBA
 	err    error
 }
 
-func fetch(base, query string) result {
+func fetch(base, query, accept string) result {
 	c := &http.Client{Timeout: 60 * time.Second}
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, base+"/load?"+query, nil)
 	if err != nil {
 		return result{err: err}
+	}
+	if accept != "" {
+		req.Header.Set("Accept", accept)
 	}
 	resp, err := c.Do(req)
 	if err != nil {
@@ -60,8 +65,10 @@ func fetch(base, query string) result {
 		xcache: resp.Header.Get("X-Cache"),
 	}
 	if resp.StatusCode != http.StatusOK {
+		r.body = string(body)
 		return r
 	}
+	r.raw = body
 	r.img, r.err = decode(body, r.ctype)
 	return r
 }
@@ -117,14 +124,19 @@ func main() {
 	bad := 0
 	total := 0
 	for sc.Scan() {
-		q := strings.TrimSpace(sc.Text())
-		if q == "" || strings.HasPrefix(q, "#") {
+		// One query per line; an optional second tab-separated field is the Accept header.
+		line := strings.TrimSpace(sc.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
+		q, accept, _ := strings.Cut(line, "\t")
 		total++
-		ra, rb := fetch(*a, q), fetch(*b, q)
+		ra, rb := fetch(*a, q, accept), fetch(*b, q, accept)
 		var issues []string
-		if ra.err != nil || rb.err != nil {
+		// Byte-identical 200 responses are equal even when the harness cannot decode
+		// them (animated WebP passthrough): identical bytes decode identically.
+		identical := ra.status == http.StatusOK && rb.status == http.StatusOK && bytes.Equal(ra.raw, rb.raw)
+		if (ra.err != nil || rb.err != nil) && !identical {
 			issues = append(issues, fmt.Sprintf("transport a=%v b=%v", ra.err, rb.err))
 		}
 		if ra.status != rb.status {
@@ -149,6 +161,9 @@ func main() {
 					issues = append(issues, fmt.Sprintf("dims %dx%d vs %dx%d", da.Dx(), da.Dy(), db.Dx(), db.Dy()))
 				}
 			}
+		}
+		if ra.status >= 400 && ra.body != rb.body {
+			issues = append(issues, fmt.Sprintf("error body %q vs %q", ra.body, rb.body))
 		}
 		detail := ""
 		if len(issues) == 0 && ra.img != nil && rb.img != nil {

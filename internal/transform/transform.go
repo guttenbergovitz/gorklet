@@ -11,7 +11,6 @@ import (
 	"image"
 	"image/color"
 	"image/draw"
-	"image/gif"
 	"image/jpeg"
 	"image/png"
 
@@ -30,25 +29,49 @@ var (
 
 // Decode reads the header first, so an oversized image (more than maxPixels,
 // the decompression-bomb guard) is refused before its pixels are allocated.
-// The result is upright: EXIF orientation is applied for JPEG sources.
+// The result is upright: EXIF orientation is applied for JPEG, PNG and WebP sources,
+// as murklet does.
 func Decode(src []byte, maxPixels int64) (*image.NRGBA, error) {
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(src))
-	if err != nil {
-		return nil, ErrUnsupportedMedia
+	if err := GuardHeader(src, maxPixels); err != nil {
+		return nil, err
 	}
-	if int64(cfg.Width)*int64(cfg.Height) > maxPixels {
-		return nil, ErrTooManyPixels
+	if isAnimatedWebP(src) {
+		return animatedFirstFrame(src)
 	}
-	img, _, err := image.Decode(bytes.NewReader(src))
+	img, format, err := image.Decode(bytes.NewReader(src))
 	if err != nil {
 		return nil, ErrUnsupportedMedia
 	}
 	n := toNRGBA(img)
-	return applyOrientation(n, jpegOrientation(src)), nil
+	return applyOrientation(n, orientationOf(src, format)), nil
 }
 
-// Process applies the spec to a decoded (upright) image and returns the encoded variant.
-func Process(src *image.NRGBA, s spec.Spec) ([]byte, error) {
+// Result is an encoded variant plus the facts the diagnostic headers report.
+type Result struct {
+	Bytes      []byte
+	Width      int    // output width after crop and resize
+	Height     int    // output height
+	Filter     string // resampling filter name, as murklet reports it
+	AutoFilter bool   // the filter was chosen by default, not requested
+}
+
+// GuardHeader reads only the header and refuses images above maxPixels, before
+// any pixel memory is allocated.
+func GuardHeader(src []byte, maxPixels int64) error {
+	w, h, err := Dimensions(src)
+	if err != nil {
+		return err
+	}
+	if int64(w)*int64(h) > maxPixels {
+		return ErrTooManyPixels
+	}
+	return nil
+}
+
+// Process applies the spec to a decoded (upright) image in murklet's order and
+// encodes the result. wm is the decoded watermark named by s.Watermark, nil when
+// none is requested.
+func Process(src *image.NRGBA, s spec.Spec, wm *image.NRGBA) (Result, error) {
 	img := rotate(src, s.Rotate)
 	img = flip(img, s.Flip)
 
@@ -56,17 +79,29 @@ func Process(src *image.NRGBA, s spec.Spec) ([]byte, error) {
 	if p.Crop != nil {
 		img = crop(img, *p.Crop)
 	}
+	filter := s.ResolvedFilter(img.Bounds().Dx(), img.Bounds().Dy(), p.OutW, p.OutH)
 	if p.OutW != img.Bounds().Dx() || p.OutH != img.Bounds().Dy() {
-		filter := s.ResolvedFilter(img.Bounds().Dx(), img.Bounds().Dy(), p.OutW, p.OutH)
-		img = imaging.Resize(img, p.OutW, p.OutH, kernel(filter))
+		img = firResizeNRGBA(img, p.OutW, p.OutH, filter)
 	}
 	img = applyPixelFilters(img, s.Filters)
+	if s.Watermark != nil {
+		if wm == nil {
+			return Result{}, fmt.Errorf("%w: watermark %q is not loaded", spec.ErrInvalid, s.Watermark.Name)
+		}
+		img = applyWatermark(img, wm, *s.Watermark)
+	}
 
 	var buf bytes.Buffer
 	if err := encode(&buf, img, s); err != nil {
-		return nil, err
+		return Result{}, err
 	}
-	return buf.Bytes(), nil
+	return Result{
+		Bytes:      buf.Bytes(),
+		Width:      img.Bounds().Dx(),
+		Height:     img.Bounds().Dy(),
+		Filter:     filter,
+		AutoFilter: s.Filter == "",
+	}, nil
 }
 
 func crop(src *image.NRGBA, r Rect) *image.NRGBA {
@@ -80,27 +115,6 @@ func toNRGBA(img image.Image) *image.NRGBA {
 	out := image.NewNRGBA(img.Bounds())
 	draw.Draw(out, out.Bounds(), img, img.Bounds().Min, draw.Src)
 	return out
-}
-
-func kernel(name string) imaging.ResampleFilter {
-	switch name {
-	case "nearest":
-		return imaging.NearestNeighbor
-	case "box":
-		return imaging.Box
-	case "linear":
-		return imaging.Linear
-	case "hermite":
-		return imaging.Hermite
-	case "catmullrom":
-		return imaging.CatmullRom
-	case "bspline":
-		return imaging.BSpline
-	case "gaussian":
-		return imaging.Gaussian
-	default:
-		return imaging.Lanczos
-	}
 }
 
 // encode writes the image. Only JPEG uses the background colour: with bg set
@@ -122,9 +136,10 @@ func encode(w *bytes.Buffer, img *image.NRGBA, s spec.Spec) error {
 	case spec.PNG:
 		return png.Encode(w, img)
 	case spec.GIF:
-		return gif.Encode(w, img, nil)
+		return encodeGIF(w, img)
 	case spec.WebP:
-		opts, err := encoder.NewLossyEncoderOptions(encoder.PresetDefault, float32(s.Q))
+		// Lossless, as murklet writes it: its WebP encoder ignores quality.
+		opts, err := encoder.NewLosslessEncoderOptions(encoder.PresetDefault, 2) // effort 2: 2-5% larger than 6 on the corpus, ~2x faster, below murklet's size on all five files (docs/benchmarks.md)
 		if err != nil {
 			return fmt.Errorf("webp options: %w", err)
 		}

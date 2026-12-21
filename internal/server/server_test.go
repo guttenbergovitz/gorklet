@@ -170,11 +170,96 @@ func TestCleanup(t *testing.T) {
 	req.Header.Set("X-Cache-Cleanup-Token", "tok")
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"removed":1`) {
-		t.Fatalf("cleanup: %d %s", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusOK || rec.Body.String() != "Cache cleaned successfully" {
+		t.Fatalf("cleanup: %d %q", rec.Code, rec.Body.String())
 	}
 	if get(t, h, "/load?url=sample.png&w=10&f=png", nil).Header().Get("X-Cache") != "MISS" {
 		t.Fatal("entry should be gone after cleanup")
+	}
+}
+
+func TestPurgeSourceRemovesOnlyThatSource(t *testing.T) {
+	s, root := newTestServer(t, "", "tok", false)
+	h := s.Handler()
+	if err := os.WriteFile(filepath.Join(root, "other.png"), mustPNG(t), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	get(t, h, "/load?url=sample.png&w=10&f=png", nil)
+	get(t, h, "/load?url=sample.png&w=20&f=png", nil)
+	get(t, h, "/load?url=other.png&w=10&f=png", nil)
+
+	post := func(target, token string) *httptest.ResponseRecorder {
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, target, nil)
+		if token != "" {
+			req.Header.Set("X-Cache-Cleanup-Token", token)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+
+	if rec := post("/cache/purge?url=sample.png", ""); rec.Code != http.StatusUnauthorized || rec.Body.String() != "unauthorised" {
+		t.Fatalf("no token: %d %q", rec.Code, rec.Body.String())
+	}
+	if rec := post("/cache/purge", "tok"); rec.Code != http.StatusBadRequest {
+		t.Fatalf("missing url: want 400 got %d", rec.Code)
+	}
+	rec := post("/cache/purge?url=sample.png", "tok")
+	if rec.Code != http.StatusOK || rec.Body.String() != "Purged 2 cached entries for source" {
+		t.Fatalf("purge: %d %q", rec.Code, rec.Body.String())
+	}
+	if get(t, h, "/load?url=other.png&w=10&f=png", nil).Header().Get("X-Cache") != "HIT" {
+		t.Fatal("other source must stay cached")
+	}
+	if get(t, h, "/load?url=sample.png&w=10&f=png", nil).Header().Get("X-Cache") != "MISS" {
+		t.Fatal("purged source must miss")
+	}
+	if rec := post("/cache/cleanup?url=other.png", "tok"); rec.Body.String() != "Purged 1 cached entries for source" {
+		t.Fatalf("cleanup with url: %q", rec.Body.String())
+	}
+}
+
+func mustPNG(t *testing.T) []byte {
+	t.Helper()
+	img := image.NewNRGBA(image.Rect(0, 0, 8, 8))
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestDiagnosticHeadersOnMissOnly(t *testing.T) {
+	s, _ := newTestServer(t, "", "", false)
+	s.cfg.Server.DiagnosticHeaders = true
+	h := s.Handler()
+
+	miss := get(t, h, "/load?url=sample.png&w=20&f=png", nil)
+	if miss.Header().Get("X-Cache") != "MISS" {
+		t.Fatalf("first request: %s", miss.Header().Get("X-Cache"))
+	}
+	if miss.Header().Get("X-Original-Width") != "40" || miss.Header().Get("X-Processed-Width") != "20" {
+		t.Fatalf("dimensions: %v", miss.Header())
+	}
+	if miss.Header().Get("X-Format") != "png" || miss.Header().Get("X-Resize-Filter") != "lanczos (auto-selected)" {
+		t.Fatalf("format or filter: %v", miss.Header())
+	}
+	if miss.Header().Get("X-Quality") != "75" {
+		t.Fatalf("quality: %s", miss.Header().Get("X-Quality"))
+	}
+
+	hit := get(t, h, "/load?url=sample.png&w=20&f=png", nil)
+	if hit.Header().Get("X-Cache") != "HIT" || hit.Header().Get("X-Original-Width") != "" {
+		t.Fatalf("hit must carry no diagnostics: %v", hit.Header())
+	}
+}
+
+func TestSizeReduction(t *testing.T) {
+	cases := map[[2]int]string{{0, 0}: "0.00%", {1000, 250}: "75.00%", {100, 150}: "-50.00%"}
+	for in, want := range cases {
+		if got := sizeReduction(in[0], in[1]); got != want {
+			t.Errorf("sizeReduction(%d,%d) = %q, want %q", in[0], in[1], got, want)
+		}
 	}
 }
 
@@ -188,5 +273,42 @@ func TestAcceptNegotiation(t *testing.T) {
 	rec = get(t, h, "/load?url=sample.png&w=10&f=png", map[string]string{"Accept": "image/webp"})
 	if rec.Header().Get("Vary") != "" {
 		t.Fatal("explicit f must not emit Vary")
+	}
+}
+
+func TestAnimationPassthroughServesOriginal(t *testing.T) {
+	s, root := newTestServer(t, "", "", false)
+	gifBytes := animatedGIF(t, 3)
+	if err := os.WriteFile(filepath.Join(root, "anim.gif"), gifBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s.cfg.Limits.AnimationPolicy = config.AnimationPassthrough
+	h := s.Handler()
+
+	miss := get(t, h, "/load?url=anim.gif&w=4&f=png", nil)
+	if miss.Code != http.StatusOK || miss.Header().Get("Content-Type") != "image/gif" {
+		t.Fatalf("passthrough: status %d type %q", miss.Code, miss.Header().Get("Content-Type"))
+	}
+	if !bytes.Equal(miss.Body.Bytes(), gifBytes) {
+		t.Fatal("passthrough must return the original bytes")
+	}
+	if miss.Header().Get("X-Cache") != "MISS" {
+		t.Fatalf("first request: %s", miss.Header().Get("X-Cache"))
+	}
+	// Stored under the key of the returned format (same size parameters), so asking for gif now hits.
+	hit := get(t, h, "/load?url=anim.gif&w=4&f=gif", nil)
+	if hit.Header().Get("X-Cache") != "HIT" || !bytes.Equal(hit.Body.Bytes(), gifBytes) {
+		t.Fatalf("gif request after passthrough: %s", hit.Header().Get("X-Cache"))
+	}
+}
+
+func TestAnimationFirstFrameIsDefault(t *testing.T) {
+	s, root := newTestServer(t, "", "", false)
+	if err := os.WriteFile(filepath.Join(root, "anim.gif"), animatedGIF(t, 3), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rec := get(t, s.Handler(), "/load?url=anim.gif&f=png", nil)
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/png" {
+		t.Fatalf("first_frame: status %d type %q", rec.Code, rec.Header().Get("Content-Type"))
 	}
 }

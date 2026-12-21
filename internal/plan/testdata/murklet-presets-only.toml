@@ -1,0 +1,15 @@
+# Shared fixture: presets_only with an allowlist.
+[origins.local]
+enabled = true
+root = "."
+
+[origins.local.policy]
+presets_only = true
+allowed_presets = ["thumb"]
+
+[presets.thumb]
+width = 300
+
+[presets.card]
+width = 200
+format = "png"

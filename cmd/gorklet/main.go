@@ -39,6 +39,8 @@ func main() {
 			os.Exit(runExplain(os.Args[2:]))
 		case "sign":
 			os.Exit(runSign(os.Args[2:]))
+		case "test-policy":
+			os.Exit(runTestPolicy(os.Args[2:]))
 		}
 	}
 	os.Exit(serve(os.Args[1:]))
@@ -78,6 +80,10 @@ func serve(args []string) int {
 		fmt.Printf("configuration valid: %s (bind=%s, presets=%d)\n", configPath(*cfgFlag), cfg.Server.Bind, len(cfg.Presets))
 		return 0
 	}
+
+	sweepCtx, stopSweeps := context.WithCancel(context.Background())
+	defer stopSweeps()
+	go srv.RunSweeps(sweepCtx)
 
 	httpSrv := &http.Server{
 		Addr:              cfg.Server.Bind,

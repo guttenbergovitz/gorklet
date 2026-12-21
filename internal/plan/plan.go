@@ -14,143 +14,244 @@ import (
 	"github.com/guttenbergovitz/gorklet/internal/spec"
 )
 
-// OriginID is the identity of the local origin in cache keys.
-const OriginID = "local"
+// Origin identities used in cache keys and metrics.
+const (
+	OriginLocal = "local"
+	OriginHTTP  = "http"
+	OriginS3    = "s3"
+)
 
-// ErrRemoteDisabled is returned for http(s) sources; only the local origin exists.
-var ErrRemoteDisabled = errors.New("remote origin is disabled")
+// ErrRemoteDisabled is returned for http(s) sources when [origins.http] is off (HTTP 403).
+var ErrRemoteDisabled = errors.New("remote HTTP(S) origins are disabled")
+
+// ErrS3Disabled is returned for s3:// sources when [origins.s3] is off (HTTP 403).
+var ErrS3Disabled = errors.New("S3 origin is disabled")
+
+// ErrLocalDisabled is returned for local sources when [origins.local] is off (HTTP 403).
+var ErrLocalDisabled = errors.New("local filesystem origin is disabled")
+
+// ErrForbidden is returned when the origin policy refuses the request (HTTP 403).
+var ErrForbidden = errors.New("forbidden by origin policy")
 
 // Plan is a fully resolved request.
 type Plan struct {
-	Source     string
-	Preset     string // name of the preset applied, if any
-	Spec       spec.Spec
-	Negotiated bool   // format came from the Accept header
-	Origin     string // always OriginID for now
-	Key        spec.CacheKey
+	Source       string
+	Preset       string // name of the preset applied, if any
+	Spec         spec.Spec
+	Negotiated   bool   // format came from the Accept header
+	Origin       string // OriginLocal or OriginHTTP
+	Key          spec.CacheKey
+	CacheControl string // response header: the origin policy's override, else the server default
 }
 
 // Resolve validates the /load query q and builds the plan. accept is the
 // request's Accept header, used only when negotiation is enabled and f is absent.
-// Errors wrap spec.ErrInvalid (400), origin.ErrInvalidPath (400), or ErrRemoteDisabled (403).
+// Errors wrap spec.ErrInvalid (400), origin.ErrInvalidPath (400), ErrForbidden
+// (403, origin policy) or ErrRemoteDisabled (403). Policy checks run before
+// parsing, and the format check before the watermark check, in murklet's order.
 func Resolve(cfg config.Config, q url.Values, accept string) (Plan, error) {
 	var p Plan
 	p.Source = q.Get("url")
 	if p.Source == "" {
-		return p, fmt.Errorf("%w: url is required", spec.ErrInvalid)
+		return p, fmt.Errorf("%w: query parameter 'url' is required", spec.ErrInvalid)
 	}
-	if strings.HasPrefix(p.Source, "http://") || strings.HasPrefix(p.Source, "https://") {
-		return p, ErrRemoteDisabled
-	}
-	if err := origin.ValidatePath(p.Source); err != nil {
-		return p, err
-	}
-
-	base := spec.Default()
-	if name := q.Get("preset"); name != "" {
-		preset, ok := cfg.Presets[name]
-		if !ok {
-			return p, fmt.Errorf("%w: unknown preset %q", spec.ErrInvalid, name)
+	// The origin is picked from the source, as in murklet: http(s) URLs go to the
+	// HTTP origin, everything else to the local one. Each origin has its own policy.
+	var pol config.OriginPolicy
+	switch {
+	case isS3(p.Source):
+		if !cfg.Origins.S3.Enabled {
+			return p, ErrS3Disabled
 		}
-		var err error
-		if base, err = fromPreset(preset); err != nil {
+		if _, err := origin.ValidateS3Key(p.Source); err != nil {
 			return p, err
 		}
-		p.Preset = name
+		p.Origin, pol = OriginS3, cfg.Origins.S3.Policy
+	case isRemote(p.Source):
+		if !cfg.Origins.HTTP.Enabled {
+			return p, ErrRemoteDisabled
+		}
+		allow := origin.NewHostAllowlist(cfg.Origins.HTTP.AllowedHosts)
+		if _, err := origin.ValidateRemoteURL(p.Source, allow, true); err != nil {
+			return p, originErr(err)
+		}
+		p.Origin, pol = OriginHTTP, cfg.Origins.HTTP.Policy
+	default:
+		if !cfg.Origins.Local.Enabled {
+			return p, ErrLocalDisabled
+		}
+		if err := origin.ValidatePath(p.Source); err != nil {
+			return p, err
+		}
+		p.Origin, pol = OriginLocal, cfg.Origins.Local.Policy
+	}
+	preset := q.Get("preset")
+	if pol.PresetsOnly && preset == "" {
+		return p, fmt.Errorf("%w: origin '%s' policy requires a named 'preset' parameter (presets_only)", ErrForbidden, p.Origin)
+	}
+	if pol.PresetsOnly && hasTransformOverrides(q) {
+		return p, fmt.Errorf("%w: ad-hoc transformation parameters are forbidden by origin '%s' policy (presets_only)", ErrForbidden, p.Origin)
+	}
+	if preset != "" && !presetAllowed(pol, preset) {
+		return p, fmt.Errorf("%w: preset %q is not permitted for origin '%s'", ErrForbidden, preset, p.Origin)
 	}
 
-	dpr := 100
+	maxDim := effectiveMaxDimension(cfg, pol)
+	base := spec.Default()
+	presetDPR := 100
+	if preset != "" {
+		pr, ok := cfg.Presets[preset]
+		if !ok {
+			return p, fmt.Errorf("%w: unknown preset '%s'", spec.ErrInvalid, preset)
+		}
+		var err error
+		if base, presetDPR, err = presetSpec(cfg, pr, maxDim); err != nil {
+			return p, err
+		}
+		p.Preset = preset
+	}
+
+	dpr := presetDPR
 	if v := q.Get("dpr"); v != "" {
 		var err error
 		if dpr, err = spec.ParseDPR(v); err != nil {
 			return p, err
 		}
 	}
-	sp, err := spec.Parse(q, base, cfg.Limits.MaxTargetDimension, dpr)
+	sp, err := spec.Parse(q, base, maxDim, dpr)
 	if err != nil {
 		return p, err
 	}
+
+	// A preset or an explicit f fixes the format. Otherwise the Accept header
+	// (when negotiation is on) or JPEG decides, restricted to allowed_formats.
+	allowed := allowedFormats(pol)
 	if sp.Format == "" {
 		if cfg.Server.AcceptNegotiation {
-			sp.Format = Negotiate(accept)
+			sp.Format = Negotiate(accept, allowed)
 			p.Negotiated = true
 		} else {
 			sp.Format = spec.JPEG
 		}
 	}
+	if !formatAllowed(allowed, sp.Format) {
+		return p, fmt.Errorf("%w: output format %q is not permitted for origin '%s'", ErrForbidden, sp.Format, p.Origin)
+	}
+
+	if sp.Watermark == nil && pol.DefaultWatermark != "" {
+		sp.Watermark = defaultWatermark(pol.DefaultWatermark)
+	}
+	if sp.Watermark != nil {
+		if _, ok := cfg.Watermarks[sp.Watermark.Name]; !ok {
+			return p, fmt.Errorf("%w: unknown watermark '%s'", spec.ErrInvalid, sp.Watermark.Name)
+		}
+	}
+
 	p.Spec = sp
-	p.Origin = OriginID
-	p.Key = spec.Key(OriginID, p.Source, sp)
+	p.Key = spec.Key(p.Origin, p.Source, sp)
+	p.CacheControl = cfg.Server.CacheControl
+	if pol.CacheControl != "" {
+		p.CacheControl = pol.CacheControl
+	}
 	return p, nil
 }
 
-// fromPreset converts a preset into a base spec. ValidatePresets runs at startup,
-// so errors here do not happen for a loaded configuration.
-func fromPreset(pr config.Preset) (spec.Spec, error) {
-	s := spec.Default()
-	s.W, s.H = pr.Width, pr.Height
-	if pr.Quality != 0 {
-		s.Q = pr.Quality
-	}
-	if pr.Format != "" {
-		f, err := spec.ParseFormat(pr.Format)
-		if err != nil {
-			return s, err
+// hasTransformOverrides reports whether any transform parameter is set, as
+// murklet's has_transform_overrides does. url and preset do not count.
+func hasTransformOverrides(q url.Values) bool {
+	for _, k := range transformKeys {
+		if q.Get(k) != "" {
+			return true
 		}
-		s.Format = f
 	}
-	if pr.Filter != "" {
-		f, err := spec.ParseFilter(pr.Filter)
-		if err != nil {
-			return s, err
-		}
-		s.Filter = f
-	}
-	return s, nil
+	return false
 }
 
-// ValidatePresets checks every preset so a bad one fails at startup, not per request.
-func ValidatePresets(cfg config.Config) error {
-	for name, pr := range cfg.Presets {
-		if _, err := fromPreset(pr); err != nil {
-			return fmt.Errorf("preset %q: %w", name, err)
-		}
-	}
-	return nil
+var transformKeys = []string{
+	"w", "h", "q", "f", "filter", "fit", "gravity", "rotate", "dpr", "bg", "flip",
+	"grayscale", "invert", "blur", "sharpen", "brightness", "contrast", "saturation",
+	"hue", "gamma", "sepia", "tint", "duotone", "posterize", "threshold", "pixelate",
+	"vignette", "wm", "wm_pos", "wm_opacity", "wm_scale",
 }
 
-// Negotiate picks the best output for an Accept header (spec 10). Among equal
-// weights the order AVIF > WebP > JPEG > PNG decides; wildcards and no match give JPEG.
-func Negotiate(accept string) spec.Format {
-	prefs := []struct {
-		mime   string
-		format spec.Format
-	}{
-		{"image/avif", spec.AVIF},
-		{"image/webp", spec.WebP},
-		{"image/jpeg", spec.JPEG},
-		{"image/png", spec.PNG},
+// presetAllowed is true when allowed_presets is empty or lists name.
+func presetAllowed(pol config.OriginPolicy, name string) bool {
+	if len(pol.AllowedPresets) == 0 {
+		return true
 	}
-	weights := map[string]float64{}
-	for _, part := range strings.Split(accept, ",") {
-		fields := strings.Split(strings.TrimSpace(part), ";")
-		mime := strings.TrimSpace(fields[0])
-		qv := 1.0
-		for _, p := range fields[1:] {
-			if p = strings.TrimSpace(p); strings.HasPrefix(p, "q=") {
-				var v float64
-				if _, err := fmt.Sscanf(p[2:], "%g", &v); err == nil {
-					qv = v
-				}
-			}
-		}
-		weights[mime] = qv
-	}
-	best, bestQ := spec.JPEG, 0.0
-	for _, pref := range prefs {
-		if q := weights[pref.mime]; q > bestQ {
-			best, bestQ = pref.format, q
+	for _, a := range pol.AllowedPresets {
+		if a == name {
+			return true
 		}
 	}
-	return best
+	return false
+}
+
+// allowedFormats parses allowed_formats (validated at startup). Empty means all.
+func allowedFormats(pol config.OriginPolicy) []spec.Format {
+	out := make([]spec.Format, 0, len(pol.AllowedFormats))
+	for _, raw := range pol.AllowedFormats {
+		if f, err := spec.ParseFormat(raw); err == nil {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+func formatAllowed(allowed []spec.Format, f spec.Format) bool {
+	if len(allowed) == 0 {
+		return true
+	}
+	for _, a := range allowed {
+		if a == f {
+			return true
+		}
+	}
+	return false
+}
+
+// effectiveMaxDimension is the origin's max_target_dimension when it is tighter
+// than the global limit, otherwise the global limit.
+func effectiveMaxDimension(cfg config.Config, pol config.OriginPolicy) int {
+	g := cfg.Limits.MaxTargetDimension
+	if m := pol.MaxTargetDimension; m != nil && *m < g {
+		return *m
+	}
+	return g
+}
+
+// defaultWatermark is applied when a policy names one and the request does not:
+// south-east, 50% opacity, 20% width, as murklet's default_watermark_spec.
+func defaultWatermark(name string) *spec.WatermarkSpec {
+	pos, _ := spec.ParseGravity("se")
+	return &spec.WatermarkSpec{Name: name, Pos: pos, Opacity: 50, Scale: 20}
+}
+
+// OriginID names the origin a source string routes to. It is part of the cache
+// identity, so purge must use the same rule as /load.
+func OriginID(src string) string {
+	switch {
+	case isRemote(src):
+		return OriginHTTP
+	case isS3(src):
+		return OriginS3
+	}
+	return OriginLocal
+}
+
+func isS3(src string) bool {
+	return len(src) >= 5 && strings.EqualFold(src[:5], "s3://")
+}
+
+func isRemote(src string) bool {
+	return strings.HasPrefix(strings.ToLower(src), "http://") || strings.HasPrefix(strings.ToLower(src), "https://")
+}
+
+// originErr maps origin validation failures: refused hosts and addresses are
+// policy denials (403), malformed URLs are bad requests (400).
+func originErr(err error) error {
+	if errors.Is(err, origin.ErrHostNotAllowed) || errors.Is(err, origin.ErrForbiddenIP) {
+		return fmt.Errorf("%w: %w", ErrForbidden, err)
+	}
+	return err
 }

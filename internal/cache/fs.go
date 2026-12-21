@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/guttenbergovitz/gorklet/internal/spec"
 )
@@ -16,10 +17,22 @@ import (
 // ErrTooLarge is returned by Put when an entry exceeds the configured limit.
 var ErrTooLarge = errors.New("cache entry exceeds size limit")
 
-// FS stores variants under root/<source shard>/<digest>.<ext>, the same layout murklet uses.
+// FS stores variants under root/<shard>/<source digest>/<digest>.<ext>, the same
+// layout murklet uses. The source directory is what makes a per-source purge a
+// single directory removal.
 type FS struct {
 	root     string
 	maxEntry int64
+	ttl      time.Duration // zero disables expiry
+	maxTotal int64         // zero disables the byte budget
+}
+
+// WithRetention sets the entry lifetime enforced on reads and the disk budget
+// enforced by Evict. Zero disables either.
+func (c *FS) WithRetention(ttl time.Duration, maxTotal int64) *FS {
+	c.ttl = ttl
+	c.maxTotal = maxTotal
+	return c
 }
 
 // NewFS creates root if needed and canonicalises it.
@@ -35,8 +48,41 @@ func NewFS(root string, maxEntry int64) (*FS, error) {
 }
 
 func (c *FS) path(k spec.CacheKey) (dir, file string) {
-	dir = filepath.Join(c.root, k.ShardDir())
+	dir = filepath.Join(c.root, k.ShardDir(), k.SourceDigest)
 	return dir, filepath.Join(dir, k.FileName())
+}
+
+// PurgeSource removes every variant stored for sourceDigest and prunes the empty
+// source and shard directories. Hidden temporary files are left alone. It returns
+// the number of variants removed.
+func (c *FS) PurgeSource(sourceDigest string) (int64, error) {
+	if len(sourceDigest) != 64 {
+		return 0, fmt.Errorf("purge: malformed source digest")
+	}
+	shardDir := filepath.Join(c.root, sourceDigest[:2])
+	sourceDir := filepath.Join(shardDir, sourceDigest)
+
+	entries, err := os.ReadDir(sourceDir)
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	var n int64
+	for _, e := range entries {
+		if e.Name()[0] == '.' {
+			continue
+		}
+		if err := os.Remove(filepath.Join(sourceDir, e.Name())); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return n, err
+		}
+		n++
+	}
+	// Best effort: a directory still holding a temp file stays until it is renamed.
+	_ = os.Remove(sourceDir)
+	_ = os.Remove(shardDir)
+	return n, nil
 }
 
 // Get returns the cached bytes, or ok=false on a miss.
@@ -50,6 +96,18 @@ func (c *FS) Get(k spec.CacheKey) ([]byte, bool, error) {
 		return nil, false, err
 	}
 	defer func() { _ = f.Close() }()
+	if c.ttl > 0 {
+		st, serr := f.Stat()
+		if serr != nil {
+			return nil, false, serr
+		}
+		if time.Since(st.ModTime()) >= c.ttl {
+			// Expired: remove it so the next request writes a fresh variant.
+			_ = f.Close()
+			_ = os.Remove(file)
+			return nil, false, nil
+		}
+	}
 	data, err := io.ReadAll(io.LimitReader(f, c.maxEntry+1))
 	if err != nil {
 		return nil, false, err

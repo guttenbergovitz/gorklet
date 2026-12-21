@@ -30,16 +30,17 @@ var ErrInvalid = errors.New("invalid parameter")
 
 // Spec is a validated transform request. Zero W or H means unset.
 type Spec struct {
-	W, H    int // already multiplied by dpr
-	Q       int
-	Format  Format // empty means "not given": the server decides (default or Accept)
-	Filter  string // empty means auto
-	Fit     Fit
-	Gravity Gravity
-	Rotate  int    // 0, 90, 180, 270
-	Flip    Flip   // "", h, v, hv
-	BG      string // 6 lowercase hex, or "" for none
-	Filters Filters
+	W, H      int // already multiplied by dpr
+	Q         int
+	Format    Format // empty means "not given": the server decides (default or Accept)
+	Filter    string // empty means auto
+	Fit       Fit
+	Gravity   Gravity
+	Rotate    int    // 0, 90, 180, 270
+	Flip      Flip   // "", h, v, hv
+	BG        string // 6 lowercase hex, or "" for none
+	Filters   Filters
+	Watermark *WatermarkSpec // nil when no watermark is requested
 }
 
 var filters = map[string]bool{
@@ -69,9 +70,9 @@ func Parse(q url.Values, base Spec, maxDim, dpr int) (Spec, error) {
 		}
 	}
 	if v := q.Get("q"); v != "" {
-		n, qerr := strconv.Atoi(v)
-		if qerr != nil || n < 1 || n > 100 {
-			return s, fmt.Errorf("%w: q must be an integer in 1..=100", ErrInvalid)
+		n, qerr := parseRange("q", "quality", v, 1, 100)
+		if qerr != nil {
+			return s, qerr
 		}
 		s.Q = n
 	}
@@ -106,11 +107,14 @@ func Parse(q url.Values, base Spec, maxDim, dpr int) (Spec, error) {
 		}
 	}
 	if v := q.Get("bg"); v != "" {
-		if s.BG, err = ParseColour(v); err != nil {
+		if s.BG, err = ParseColour("background", v); err != nil {
 			return s, err
 		}
 	}
 	if s.Filters, err = parseFilters(q, base.Filters); err != nil {
+		return s, err
+	}
+	if s.Watermark, err = parseWatermark(q, base.Watermark); err != nil {
 		return s, err
 	}
 	if dpr != 100 {
@@ -149,25 +153,31 @@ func ParseFormat(v string) (Format, error) {
 	case "avif":
 		return AVIF, nil
 	}
-	return "", fmt.Errorf("%w: unknown format %q", ErrInvalid, v)
+	return "", fmt.Errorf("%w: unsupported output format: '%s'", ErrInvalid, v)
 }
 
 // ParseFilter validates a resampling filter name (case-insensitive).
 func ParseFilter(v string) (string, error) {
 	v = strings.ToLower(v)
 	if !filters[v] {
-		return "", fmt.Errorf("%w: unknown filter %q", ErrInvalid, v)
+		return "", fmt.Errorf("%w: unsupported resize filter: '%s'", ErrInvalid, v)
 	}
 	return v, nil
 }
 
+// dim parses a width or height with murklet's wording: a syntax error names the
+// accepted range, and a number above maxDim reports the axis and the value.
 func dim(v, name string, maxDim int) (int, error) {
 	if v == "" {
 		return 0, nil
 	}
+	axis := map[string]string{"w": "width", "h": "height"}[name]
 	n, err := strconv.Atoi(v)
-	if err != nil || n < 0 || n > maxDim {
-		return 0, fmt.Errorf("%w: %s must be an integer in 0..=%d", ErrInvalid, name, maxDim)
+	if err != nil || n < 0 {
+		return 0, fmt.Errorf("%w: %s must be an integer between 0 and %d, got '%s'", ErrInvalid, axis, maxDim, v)
+	}
+	if n > maxDim {
+		return 0, fmt.Errorf("%w: %s must be between 1 and %d, got %d", ErrInvalid, axis, maxDim, n)
 	}
 	return n, nil
 }
@@ -232,6 +242,9 @@ func (s Spec) Canonical() string {
 		fmt.Fprintf(&b, "|flip=%s", s.Flip)
 	}
 	s.Filters.appendCanonical(&b)
+	if s.Watermark != nil {
+		s.Watermark.appendCanonical(&b)
+	}
 	return b.String()
 }
 
@@ -267,17 +280,23 @@ func (f Format) Ext() string {
 // Key derives the cache identity: BLAKE3 over length-prefixed fields.
 // Matches murklet's CacheKey::from_parts so that identical requests get identical keys.
 func Key(originID, source string, s Spec) CacheKey {
-	h := blake3.New()
-	writeLP(h, []byte("src:v1"))
-	writeLP(h, []byte(originID))
-	writeLP(h, []byte(source))
-	srcDigest := hex.EncodeToString(h.Sum(nil))
+	srcDigest := SourceDigest(originID, source)
 
-	h = blake3.New()
+	h := blake3.New()
 	writeLP(h, []byte(originID))
 	writeLP(h, []byte(source))
 	writeLP(h, []byte(s.Canonical()))
 	return CacheKey{SourceDigest: srcDigest, Digest: hex.EncodeToString(h.Sum(nil)), Format: s.Format}
+}
+
+// SourceDigest identifies one upstream source; all variants of it share this
+// directory, so purging a URL needs only this value.
+func SourceDigest(originID, source string) string {
+	h := blake3.New()
+	writeLP(h, []byte("src:v1"))
+	writeLP(h, []byte(originID))
+	writeLP(h, []byte(source))
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 func writeLP(h *blake3.Hasher, b []byte) {
