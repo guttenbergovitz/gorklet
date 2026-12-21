@@ -148,7 +148,11 @@ func (s *Server) load(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	if s.cfg.Server.SigningSecret != "" {
 		if err := sign.Verify([]byte(s.cfg.Server.SigningSecret), r.URL.RawQuery); err != nil {
-			s.fail(w, start, "none", http.StatusUnauthorized, "signature required or invalid")
+			msg := "signature required or invalid"
+			if errors.Is(err, sign.ErrExpired) {
+				msg = "signature expired"
+			}
+			s.fail(w, start, "none", http.StatusUnauthorized, msg)
 			return
 		}
 	}
