@@ -33,6 +33,7 @@ type Server struct {
 	cfg     config.Config
 	local   *origin.Local // nil when [origins.local] is disabled
 	remote  *origin.HTTP  // nil when [origins.http] is disabled
+	s3      *origin.S3    // nil when [origins.s3] is disabled
 	cache   *cache.FS
 	metrics *metrics.Registry
 	group   singleflight.Group
@@ -66,11 +67,35 @@ func New(cfg config.Config) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	var s3 *origin.S3
+	if c := cfg.Origins.S3; c.Enabled {
+		pathStyle := c.Endpoint != "" // murklet: path style by default when an endpoint is set
+		if c.PathStyle != nil {
+			pathStyle = *c.PathStyle
+		}
+		var creds *origin.S3Credentials
+		if c.AccessKeyID != "" {
+			creds = &origin.S3Credentials{AccessKeyID: c.AccessKeyID, SecretAccessKey: c.SecretAccessKey}
+		}
+		if s3, err = origin.NewS3(origin.S3Config{
+			Bucket:         c.Bucket,
+			Region:         c.Region,
+			Endpoint:       c.Endpoint,
+			PathStyle:      pathStyle,
+			Prefix:         c.Prefix,
+			Credentials:    creds,
+			MaxBytes:       cfg.Limits.MaxInputBytes,
+			Timeout:        time.Duration(c.TimeoutSecs) * time.Second,
+			ConnectTimeout: time.Duration(c.ConnectTimeoutSecs) * time.Second,
+		}); err != nil {
+			return nil, err
+		}
+	}
 	wms, err := watermark.Load(cfg.Watermarks, cfg.Limits.MaxInputBytes, cfg.Limits.MaxDecodedPixels)
 	if err != nil {
 		return nil, err
 	}
-	return &Server{cfg: cfg, local: local, remote: remote, cache: c, metrics: metrics.New(), wms: wms}, nil
+	return &Server{cfg: cfg, local: local, remote: remote, s3: s3, cache: c, metrics: metrics.New(), wms: wms}, nil
 }
 
 // Handler returns the routed HTTP handler.
@@ -201,8 +226,11 @@ func (s *Server) produce(ctx context.Context, p plan.Plan) ([]byte, error) {
 
 // fetch reads the source bytes from the origin the plan selected.
 func (s *Server) fetch(ctx context.Context, p plan.Plan) ([]byte, error) {
-	if p.Origin == plan.OriginHTTP {
+	switch p.Origin {
+	case plan.OriginHTTP:
 		return s.remote.Fetch(ctx, p.Source)
+	case plan.OriginS3:
+		return s.s3.Fetch(ctx, p.Source)
 	}
 	return s.local.Fetch(p.Source)
 }
@@ -268,7 +296,7 @@ func statusLabel(code int) string {
 // errStatus maps a plan error to an HTTP status.
 func errStatus(err error) int {
 	switch {
-	case errors.Is(err, plan.ErrRemoteDisabled), errors.Is(err, plan.ErrLocalDisabled), errors.Is(err, plan.ErrForbidden):
+	case errors.Is(err, plan.ErrRemoteDisabled), errors.Is(err, plan.ErrLocalDisabled), errors.Is(err, plan.ErrS3Disabled), errors.Is(err, plan.ErrForbidden):
 		return http.StatusForbidden
 	case errors.Is(err, origin.ErrInvalidPath), errors.Is(err, spec.ErrInvalid):
 		return http.StatusBadRequest
