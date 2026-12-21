@@ -39,6 +39,7 @@ type Spec struct {
 	Rotate  int    // 0, 90, 180, 270
 	Flip    Flip   // "", h, v, hv
 	BG      string // 6 lowercase hex, or "" for none
+	Filters Filters
 }
 
 var filters = map[string]bool{
@@ -108,6 +109,9 @@ func Parse(q url.Values, base Spec, maxDim, dpr int) (Spec, error) {
 		if s.BG, err = ParseColour(v); err != nil {
 			return s, err
 		}
+	}
+	if s.Filters, err = parseFilters(q, base.Filters); err != nil {
+		return s, err
 	}
 	if dpr != 100 {
 		if s.W, err = applyDPR(s.W, dpr, maxDim); err != nil {
@@ -227,6 +231,7 @@ func (s Spec) Canonical() string {
 	if s.Flip != "" {
 		fmt.Fprintf(&b, "|flip=%s", s.Flip)
 	}
+	s.Filters.appendCanonical(&b)
 	return b.String()
 }
 
