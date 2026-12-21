@@ -71,6 +71,7 @@ func New(cfg config.Config) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	c = c.WithRetention(retention(cfg.Cache))
 	var s3 *origin.S3
 	if c := cfg.Origins.S3; c.Enabled {
 		pathStyle := c.Endpoint != "" // murklet: path style by default when an endpoint is set
@@ -269,6 +270,56 @@ func (s *Server) fetch(ctx context.Context, p plan.Plan, res origin.Reserver) ([
 		return s.s3.Fetch(ctx, p.Source, res)
 	}
 	return s.local.Fetch(ctx, p.Source, res)
+}
+
+// retention converts the cache config to the TTL and budget the cache enforces.
+// Zero means disabled.
+func retention(c config.Cache) (time.Duration, int64) {
+	var ttl time.Duration
+	if c.TTLSecs != nil {
+		ttl = time.Duration(*c.TTLSecs) * time.Second
+	}
+	var maxTotal int64
+	if c.MaxTotalBytes != nil {
+		maxTotal = *c.MaxTotalBytes
+	}
+	return ttl, maxTotal
+}
+
+// RunSweeps evicts expired and over-budget variants: once at start, then every
+// sweep_interval_secs until ctx is done. It returns at once when neither a TTL
+// nor a budget is configured.
+func (s *Server) RunSweeps(ctx context.Context) {
+	ttl, maxTotal := retention(s.cfg.Cache)
+	if ttl == 0 && maxTotal == 0 {
+		return
+	}
+	ticker := time.NewTicker(time.Duration(s.cfg.Cache.SweepIntervalSecs) * time.Second)
+	defer ticker.Stop()
+	for {
+		s.sweepOnce()
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+func (s *Server) sweepOnce() {
+	rep, err := s.cache.Evict(time.Now())
+	if err != nil {
+		slog.Warn("cache eviction sweep failed", "err", err)
+		return
+	}
+	if rep.ExpiredRemoved > 0 || rep.EvictedForSize > 0 {
+		slog.Info("cache eviction sweep completed",
+			"expired_removed", rep.ExpiredRemoved,
+			"evicted_for_size", rep.EvictedForSize,
+			"freed_bytes", rep.FreedBytes,
+			"remaining_entries", rep.RemainingEntries,
+			"remaining_bytes", rep.RemainingBytes)
+	}
 }
 
 // cleanupAuthorized checks the shared cleanup token. Without a configured token
