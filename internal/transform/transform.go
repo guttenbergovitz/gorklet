@@ -37,11 +37,7 @@ func Decode(src []byte, maxPixels int64) (*image.NRGBA, error) {
 		return nil, err
 	}
 	if isAnimatedWebP(src) {
-		still, err := firstFrameWebP(src)
-		if err != nil {
-			return nil, err
-		}
-		src = still
+		return animatedFirstFrame(src)
 	}
 	img, format, err := image.Decode(bytes.NewReader(src))
 	if err != nil {
