@@ -63,7 +63,7 @@ func runExplain(args []string) int {
 	if p.Preset != "" {
 		fmt.Printf("preset:  %s\n", p.Preset)
 	}
-	fmt.Printf("origin:  %s, source %q (path checked lexically, file not read)\n", p.Origin, p.Source)
+	fmt.Printf("origin:  %s, source %q (%s; nothing fetched)\n", p.Origin, p.Source, sourceCheck(p.Origin))
 	fmt.Printf("format:  %s", p.Spec.Format)
 	if p.Negotiated {
 		fmt.Print(" (negotiated from Accept)")
@@ -87,9 +87,17 @@ func runExplain(args []string) int {
 	return 0
 }
 
+// sourceCheck says what explain checked for the source, without doing any I/O.
+func sourceCheck(origin string) string {
+	if origin == plan.OriginHTTP {
+		return "URL checked, no DNS lookup"
+	}
+	return "path checked lexically, file not read"
+}
+
 func deniedStatus(err error) int {
 	switch {
-	case errors.Is(err, plan.ErrRemoteDisabled), errors.Is(err, plan.ErrForbidden):
+	case errors.Is(err, plan.ErrRemoteDisabled), errors.Is(err, plan.ErrLocalDisabled), errors.Is(err, plan.ErrForbidden):
 		return 403
 	case errors.Is(err, spec.ErrInvalid):
 		return 400
