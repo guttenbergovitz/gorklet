@@ -47,19 +47,20 @@ func Resolve(cfg config.Config, q url.Values, accept string) (Plan, error) {
 	}
 
 	base := spec.Default()
+	presetDPR := 100
 	if name := q.Get("preset"); name != "" {
 		preset, ok := cfg.Presets[name]
 		if !ok {
 			return p, fmt.Errorf("%w: unknown preset %q", spec.ErrInvalid, name)
 		}
 		var err error
-		if base, err = fromPreset(preset); err != nil {
+		if base, presetDPR, err = presetSpec(cfg, preset); err != nil {
 			return p, err
 		}
 		p.Preset = name
 	}
 
-	dpr := 100
+	dpr := presetDPR
 	if v := q.Get("dpr"); v != "" {
 		var err error
 		if dpr, err = spec.ParseDPR(v); err != nil {
@@ -91,38 +92,8 @@ func Resolve(cfg config.Config, q url.Values, accept string) (Plan, error) {
 
 // fromPreset converts a preset into a base spec. ValidatePresets runs at startup,
 // so errors here do not happen for a loaded configuration.
-func fromPreset(pr config.Preset) (spec.Spec, error) {
-	s := spec.Default()
-	s.W, s.H = pr.Width, pr.Height
-	if pr.Quality != 0 {
-		s.Q = pr.Quality
-	}
-	if pr.Format != "" {
-		f, err := spec.ParseFormat(pr.Format)
-		if err != nil {
-			return s, err
-		}
-		s.Format = f
-	}
-	if pr.Filter != "" {
-		f, err := spec.ParseFilter(pr.Filter)
-		if err != nil {
-			return s, err
-		}
-		s.Filter = f
-	}
-	return s, nil
-}
 
 // ValidatePresets checks every preset so a bad one fails at startup, not per request.
-func ValidatePresets(cfg config.Config) error {
-	for name, pr := range cfg.Presets {
-		if _, err := fromPreset(pr); err != nil {
-			return fmt.Errorf("preset %q: %w", name, err)
-		}
-	}
-	return nil
-}
 
 // Negotiate picks the best output for an Accept header (spec 10). Among equal
 // weights the order AVIF > WebP > JPEG > PNG decides; wildcards and no match give JPEG.

@@ -32,7 +32,7 @@ func TestDefaultsAndPreset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Server.Bind != "127.0.0.1:9876" || cfg.Presets["thumb"].Width != 200 {
+	if cfg.Server.Bind != "127.0.0.1:9876" || cfg.Presets["thumb"].Width == nil || *cfg.Presets["thumb"].Width != 200 {
 		t.Fatalf("unexpected config: %+v", cfg)
 	}
 }
