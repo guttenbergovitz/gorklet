@@ -12,7 +12,7 @@ import (
 // it whenever the bytes or pixels produced for an unchanged cache key change
 // (resampling, alpha, EXIF rules, encoder settings). Keys stay identical to
 // murklet's, so this marker is the only signal that old variants are stale.
-const RenderVersion = "1"
+const RenderVersion = "2"
 
 const renderMarker = ".gorklet-render"
 
