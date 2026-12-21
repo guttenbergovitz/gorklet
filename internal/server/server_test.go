@@ -170,12 +170,63 @@ func TestCleanup(t *testing.T) {
 	req.Header.Set("X-Cache-Cleanup-Token", "tok")
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"removed":1`) {
-		t.Fatalf("cleanup: %d %s", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusOK || rec.Body.String() != "Cache cleaned successfully" {
+		t.Fatalf("cleanup: %d %q", rec.Code, rec.Body.String())
 	}
 	if get(t, h, "/load?url=sample.png&w=10&f=png", nil).Header().Get("X-Cache") != "MISS" {
 		t.Fatal("entry should be gone after cleanup")
 	}
+}
+
+func TestPurgeSourceRemovesOnlyThatSource(t *testing.T) {
+	s, root := newTestServer(t, "", "tok", false)
+	h := s.Handler()
+	if err := os.WriteFile(filepath.Join(root, "other.png"), mustPNG(t), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	get(t, h, "/load?url=sample.png&w=10&f=png", nil)
+	get(t, h, "/load?url=sample.png&w=20&f=png", nil)
+	get(t, h, "/load?url=other.png&w=10&f=png", nil)
+
+	post := func(target, token string) *httptest.ResponseRecorder {
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, target, nil)
+		if token != "" {
+			req.Header.Set("X-Cache-Cleanup-Token", token)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+
+	if rec := post("/cache/purge?url=sample.png", ""); rec.Code != http.StatusUnauthorized || rec.Body.String() != "unauthorised" {
+		t.Fatalf("no token: %d %q", rec.Code, rec.Body.String())
+	}
+	if rec := post("/cache/purge", "tok"); rec.Code != http.StatusBadRequest {
+		t.Fatalf("missing url: want 400 got %d", rec.Code)
+	}
+	rec := post("/cache/purge?url=sample.png", "tok")
+	if rec.Code != http.StatusOK || rec.Body.String() != "Purged 2 cached entries for source" {
+		t.Fatalf("purge: %d %q", rec.Code, rec.Body.String())
+	}
+	if get(t, h, "/load?url=other.png&w=10&f=png", nil).Header().Get("X-Cache") != "HIT" {
+		t.Fatal("other source must stay cached")
+	}
+	if get(t, h, "/load?url=sample.png&w=10&f=png", nil).Header().Get("X-Cache") != "MISS" {
+		t.Fatal("purged source must miss")
+	}
+	if rec := post("/cache/cleanup?url=other.png", "tok"); rec.Body.String() != "Purged 1 cached entries for source" {
+		t.Fatalf("cleanup with url: %q", rec.Body.String())
+	}
+}
+
+func mustPNG(t *testing.T) []byte {
+	t.Helper()
+	img := image.NewNRGBA(image.Rect(0, 0, 8, 8))
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
 }
 
 func TestAcceptNegotiation(t *testing.T) {
