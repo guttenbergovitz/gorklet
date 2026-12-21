@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,9 +20,13 @@ var (
 	ErrTooLarge    = errors.New("source exceeds size limit")
 )
 
-// Local serves files from one directory tree.
+// Local serves files from one directory tree. Opens go through an os.Root, so
+// the kernel refuses any path that resolves outside it, including a symlink
+// swapped in after a check. A separate EvalSymlinks-then-open step would leave
+// a window between the two.
 type Local struct {
 	root     string // canonical, absolute, with no trailing separator
+	dir      *os.Root
 	maxBytes int64
 }
 
@@ -42,8 +47,15 @@ func NewLocal(root string, maxBytes int64) (*Local, error) {
 	if !fi.IsDir() {
 		return nil, errors.New("local origin root is not a directory")
 	}
-	return &Local{root: canon, maxBytes: maxBytes}, nil
+	dir, err := os.OpenRoot(canon)
+	if err != nil {
+		return nil, fmt.Errorf("local origin root: %w", err)
+	}
+	return &Local{root: canon, dir: dir, maxBytes: maxBytes}, nil
 }
+
+// Close releases the root handle.
+func (l *Local) Close() error { return l.dir.Close() }
 
 // Fetch returns the bytes of the file at rel, relative to the root.
 // Errors never include the host path of the root.
@@ -51,21 +63,13 @@ func (l *Local) Fetch(ctx context.Context, rel string, res Reserver) ([]byte, er
 	if err := ValidatePath(rel); err != nil {
 		return nil, err
 	}
-	joined := filepath.Join(l.root, filepath.FromSlash(rel))
-	resolved, err := filepath.EvalSymlinks(joined)
+	f, err := l.dir.Open(filepath.FromSlash(rel))
 	if err != nil {
-		if os.IsNotExist(err) {
+		if errors.Is(err, fs.ErrNotExist) {
 			return nil, ErrNotFound
 		}
-		return nil, err
-	}
-	if !strings.HasPrefix(resolved, l.root+string(filepath.Separator)) {
-		return nil, ErrPathEscape
-	}
-	f, err := os.Open(resolved)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, ErrNotFound
+		if errors.Is(err, fs.ErrPermission) || strings.Contains(err.Error(), "escapes from parent") {
+			return nil, ErrPathEscape
 		}
 		return nil, err
 	}
