@@ -61,6 +61,8 @@ type Config struct {
 	Limits  Limits            `toml:"limits"`
 	Origins Origins           `toml:"origins"`
 	Presets map[string]Preset `toml:"presets"`
+	// Watermarks maps logical names to local image paths, loaded once at startup.
+	Watermarks map[string]string `toml:"watermarks"`
 }
 
 var presetName = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
@@ -150,6 +152,14 @@ func (c Config) Validate() error {
 		}
 		if p.Quality != 0 && (p.Quality < 1 || p.Quality > 100) {
 			add("preset %q: quality must be 1..=100", name)
+		}
+	}
+	for name, path := range c.Watermarks {
+		if !presetName.MatchString(name) {
+			add("watermark %q: name must match [a-zA-Z0-9_-]+", name)
+		}
+		if path == "" {
+			add("watermark %q: path must not be empty", name)
 		}
 	}
 	return errors.Join(errs...)
