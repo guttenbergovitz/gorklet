@@ -3,6 +3,9 @@
 
 [server]
 bind = "0.0.0.0:9876"
+# The container listens on all interfaces, so /metrics is off here. Set
+# metrics_enabled = true in your own file and protect the port if you need it.
+metrics_enabled = false
 
 [cache]
 dir = "/var/cache/gorklet"

@@ -94,6 +94,10 @@ keeps the cache in `/var/cache/gorklet` and serves local images from `/srv/asset
 your own file to replace it. Mount the cache directory as a volume if you want it to
 survive restarts.
 
+`/metrics` is disabled in the image's default config, because the container listens on all
+interfaces. To enable it, mount a config with `metrics_enabled = true` and keep the port
+off the public network.
+
 Tags: `latest` and `0.x.y` for releases, `develop` and `main` for branch builds, and a
 `sha-…` tag for every publish. Pull requests and feature branches build the image but do
 not publish it.
