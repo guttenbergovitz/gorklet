@@ -1,0 +1,168 @@
+// Package transform decodes a source, applies geometry and pixel filters, and
+// encodes the variant. Order matches murklet's pipeline: EXIF orientation,
+// rotation, flip, crop and resize, pixel filters, watermark, encode.
+// CPU-bound: callers bound concurrency.
+package transform
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/gif"
+	"image/jpeg"
+	"image/png"
+
+	"github.com/disintegration/imaging"
+	"github.com/gen2brain/gav1d/avif"
+	"github.com/kolesa-team/go-webp/v2/encoder"
+	"github.com/kolesa-team/go-webp/v2/webp"
+
+	"github.com/guttenbergovitz/gorklet/internal/spec"
+)
+
+var (
+	ErrUnsupportedMedia = errors.New("unsupported or corrupt source image")
+	ErrTooManyPixels    = errors.New("source has too many pixels")
+)
+
+// Decode reads the header first, so an oversized image (more than maxPixels,
+// the decompression-bomb guard) is refused before its pixels are allocated.
+// The result is upright: EXIF orientation is applied for JPEG sources.
+func Decode(src []byte, maxPixels int64) (*image.NRGBA, error) {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(src))
+	if err != nil {
+		return nil, ErrUnsupportedMedia
+	}
+	if int64(cfg.Width)*int64(cfg.Height) > maxPixels {
+		return nil, ErrTooManyPixels
+	}
+	img, _, err := image.Decode(bytes.NewReader(src))
+	if err != nil {
+		return nil, ErrUnsupportedMedia
+	}
+	n := toNRGBA(img)
+	return applyOrientation(n, jpegOrientation(src)), nil
+}
+
+// Process applies the spec to a decoded (upright) image and returns the encoded variant.
+func Process(src *image.NRGBA, s spec.Spec) ([]byte, error) {
+	img := rotate(src, s.Rotate)
+	img = flip(img, s.Flip)
+
+	p := PlanResize(img.Bounds().Dx(), img.Bounds().Dy(), s)
+	if p.Crop != nil {
+		img = crop(img, *p.Crop)
+	}
+	if p.OutW != img.Bounds().Dx() || p.OutH != img.Bounds().Dy() {
+		filter := s.ResolvedFilter(img.Bounds().Dx(), img.Bounds().Dy(), p.OutW, p.OutH)
+		img = imaging.Resize(img, p.OutW, p.OutH, kernel(filter))
+	}
+
+	var buf bytes.Buffer
+	if err := encode(&buf, img, s); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+func crop(src *image.NRGBA, r Rect) *image.NRGBA {
+	return imaging.Crop(src, image.Rect(r.X, r.Y, r.X+r.W, r.Y+r.H))
+}
+
+func toNRGBA(img image.Image) *image.NRGBA {
+	if n, ok := img.(*image.NRGBA); ok && n.Bounds().Min == (image.Point{}) {
+		return n
+	}
+	out := image.NewNRGBA(img.Bounds())
+	draw.Draw(out, out.Bounds(), img, img.Bounds().Min, draw.Src)
+	return out
+}
+
+func kernel(name string) imaging.ResampleFilter {
+	switch name {
+	case "nearest":
+		return imaging.NearestNeighbor
+	case "box":
+		return imaging.Box
+	case "linear":
+		return imaging.Linear
+	case "hermite":
+		return imaging.Hermite
+	case "catmullrom":
+		return imaging.CatmullRom
+	case "bspline":
+		return imaging.BSpline
+	case "gaussian":
+		return imaging.Gaussian
+	default:
+		return imaging.Lanczos
+	}
+}
+
+// encode writes the image. Only JPEG uses the background colour: with bg set
+// alpha is flattened over it, without bg alpha is dropped (murklet's behaviour).
+func encode(w *bytes.Buffer, img *image.NRGBA, s spec.Spec) error {
+	switch s.Format {
+	case spec.JPEG:
+		rgb := image.NewRGBA(img.Bounds())
+		if s.BG != "" {
+			bg := colourOf(s.BG)
+			draw.Draw(rgb, rgb.Bounds(), image.NewUniform(bg), image.Point{}, draw.Src)
+			draw.Draw(rgb, rgb.Bounds(), img, img.Bounds().Min, draw.Over)
+		} else {
+			// Drop alpha, keeping the stored RGB as is (murklet's into_rgb8).
+			// draw.Src would premultiply, which darkens semi-transparent pixels.
+			copyRGBDropAlpha(rgb, img)
+		}
+		return jpeg.Encode(w, rgb, &jpeg.Options{Quality: s.Q})
+	case spec.PNG:
+		return png.Encode(w, img)
+	case spec.GIF:
+		return gif.Encode(w, img, nil)
+	case spec.WebP:
+		opts, err := encoder.NewLossyEncoderOptions(encoder.PresetDefault, float32(s.Q))
+		if err != nil {
+			return fmt.Errorf("webp options: %w", err)
+		}
+		return webp.Encode(w, img, opts)
+	case spec.AVIF:
+		return avif.Encode(w, img, avif.EncodeOptions{Quality: s.Q, Speed: 6})
+	}
+	return fmt.Errorf("unknown output format %q", s.Format)
+}
+
+func copyRGBDropAlpha(dst *image.RGBA, src *image.NRGBA) {
+	b := src.Bounds()
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			si := src.PixOffset(x, y)
+			di := dst.PixOffset(x, y)
+			dst.Pix[di+0] = src.Pix[si+0]
+			dst.Pix[di+1] = src.Pix[si+1]
+			dst.Pix[di+2] = src.Pix[si+2]
+			dst.Pix[di+3] = 255
+		}
+	}
+}
+
+// colourOf parses 6 lowercase hex digits (already validated by spec).
+func colourOf(hex6 string) color.Color {
+	var c [3]uint8
+	for i := 0; i < 3; i++ {
+		c[i] = hexByte(hex6[2*i])<<4 | hexByte(hex6[2*i+1])
+	}
+	return color.RGBA{R: c[0], G: c[1], B: c[2], A: 255}
+}
+
+func hexByte(b byte) uint8 {
+	switch {
+	case b >= '0' && b <= '9':
+		return b - '0'
+	case b >= 'a' && b <= 'f':
+		return b - 'a' + 10
+	}
+	return 0
+}
