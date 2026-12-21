@@ -47,7 +47,7 @@ Latest results:
 - **Resampling.** `imaging` instead of `fast_image_resize`: same kernel family, no SIMD, results differ by a few LSB. Watermark resize also goes through `imaging`.
 - **Tint.** About 35 dB against murklet; the formula is integer and identical, so the gap is most likely JPEG codec differences. To check when measuring the next codec change.
 - **Coalesced requests.** Followers report `X-Cache: HIT`, as murklet does, although the contract text says only HIT and MISS.
-- **Cache identity has no implementation version (`gork-zvv`, open).** Murklet has `CANONICAL_SPEC_VERSION`; gorklet keys do not include one, so a change in output for the same key serves old variants until the cache is cleared. ADR 0006 is Proposed.
+- **Cache identity.** Keys match murklet exactly. A render-version marker (`.gorklet-render`, `cache.RenderVersion`) clears the variant cache at startup when rendering changes (ADR 0006). The cache root must not be shared with murklet.
 - **No raw-source cache.** `[cache.source]` is not implemented. Purge and eviction therefore do not cover raw sources.
 - **Limits.** Byte budget counts exact bytes; murklet rounds to KiB, so our limit is stricter by under 1 KiB per request. No separate in-flight byte gauge.
 - **HTTP body.** A body longer than `Content-Length` is not flagged (Go reads only the declared length); murklet rejects it.
@@ -67,7 +67,6 @@ Latest results:
 - `gork-to7` partial alpha resampling (see above).
 - `gork-kb2` animations: `animation_policy` `first_frame` and `passthrough` within limits.
 - `gork-mim` benchmarks for transform, cache and resize, with a murklet comparison.
-- `gork-zvv` cache identity with implementation version (decide ADR 0006).
 - `gork-xy0` OpenAPI contract: in progress; the response test runs against the spec.
 
 ## Component mapping
