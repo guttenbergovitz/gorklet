@@ -18,11 +18,11 @@ type Registry struct {
 }
 
 // Load reads and decodes every watermark. Files are bounded by maxBytes and
-// decoded images by maxPixels, as for source images.
-func Load(paths map[string]string, maxBytes, maxPixels int64) (*Registry, error) {
+// decoded images by lim, as for source images.
+func Load(paths map[string]string, maxBytes int64, lim transform.Limits) (*Registry, error) {
 	r := &Registry{images: make(map[string]*image.NRGBA, len(paths))}
 	for name, path := range paths {
-		img, err := loadOne(path, maxBytes, maxPixels)
+		img, err := loadOne(path, maxBytes, lim)
 		if err != nil {
 			return nil, fmt.Errorf("watermark %q: %w", name, err)
 		}
@@ -40,7 +40,7 @@ func (r *Registry) Get(name string) (*image.NRGBA, bool) {
 	return img, ok
 }
 
-func loadOne(path string, maxBytes, maxPixels int64) (*image.NRGBA, error) {
+func loadOne(path string, maxBytes int64, lim transform.Limits) (*image.NRGBA, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -60,5 +60,5 @@ func loadOne(path string, maxBytes, maxPixels int64) (*image.NRGBA, error) {
 	if int64(len(raw)) > maxBytes {
 		return nil, fmt.Errorf("%s exceeds max_input_bytes", path)
 	}
-	return transform.Decode(raw, maxPixels)
+	return transform.Decode(raw, lim)
 }
