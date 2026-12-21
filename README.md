@@ -76,6 +76,28 @@ so one suite file works against both.
 (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`) when S3 keys are left empty.
 See [ADR 0004](docs/adr/0004-toml-configuration-and-secrets.md).
 
+## Container
+
+Multi-arch image (`linux/amd64`, `linux/arm64`), static binary on
+`gcr.io/distroless/static`, runs as UID 65532, about 6 MB.
+
+```bash
+docker run --rm -p 9876:9876 \
+  -v "$PWD/gorklet.toml:/etc/gorklet/gorklet.toml:ro" \
+  -v "$PWD/assets:/srv/assets:ro" \
+  -e GORKLET_SIGNING_SECRET=... \
+  ghcr.io/guttenbergovitz/gorklet:latest
+```
+
+The image ships `docker/gorklet.toml` as its default config: it binds `0.0.0.0:9876`,
+keeps the cache in `/var/cache/gorklet` and serves local images from `/srv/assets`. Mount
+your own file to replace it. Mount the cache directory as a volume if you want it to
+survive restarts.
+
+Tags: `latest` and `0.x.y` for releases, `develop` and `main` for branch builds, and a
+`sha-…` tag for every publish. Pull requests and feature branches build the image but do
+not publish it.
+
 ## Development
 
 ```bash
