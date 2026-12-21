@@ -1,0 +1,11 @@
+# Shared fixture: remote origin with an allowlist. murklet explain and gorklet's golden test read it.
+[origins.local]
+enabled = true
+root = "."
+
+[origins.http]
+enabled = true
+allowed_hosts = ["upload.wikimedia.org", "localhost", "*.example.org"]
+timeout_secs = 15
+connect_timeout_secs = 5
+max_redirects = 5

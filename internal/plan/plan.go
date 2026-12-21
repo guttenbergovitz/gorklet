@@ -14,11 +14,17 @@ import (
 	"github.com/guttenbergovitz/gorklet/internal/spec"
 )
 
-// OriginID is the identity of the local origin in cache keys.
-const OriginID = "local"
+// Origin identities used in cache keys and metrics.
+const (
+	OriginLocal = "local"
+	OriginHTTP  = "http"
+)
 
-// ErrRemoteDisabled is returned for http(s) sources; only the local origin exists.
-var ErrRemoteDisabled = errors.New("remote origin is disabled")
+// ErrRemoteDisabled is returned for http(s) sources when [origins.http] is off (HTTP 403).
+var ErrRemoteDisabled = errors.New("remote HTTP(S) origins are disabled")
+
+// ErrLocalDisabled is returned for local sources when [origins.local] is off (HTTP 403).
+var ErrLocalDisabled = errors.New("local filesystem origin is disabled")
 
 // ErrForbidden is returned when the origin policy refuses the request (HTTP 403).
 var ErrForbidden = errors.New("forbidden by origin policy")
@@ -29,7 +35,7 @@ type Plan struct {
 	Preset       string // name of the preset applied, if any
 	Spec         spec.Spec
 	Negotiated   bool   // format came from the Accept header
-	Origin       string // always OriginID for now
+	Origin       string // OriginLocal or OriginHTTP
 	Key          spec.CacheKey
 	CacheControl string // response header: the origin policy's override, else the server default
 }
@@ -45,26 +51,39 @@ func Resolve(cfg config.Config, q url.Values, accept string) (Plan, error) {
 	if p.Source == "" {
 		return p, fmt.Errorf("%w: url is required", spec.ErrInvalid)
 	}
-	if strings.HasPrefix(p.Source, "http://") || strings.HasPrefix(p.Source, "https://") {
-		return p, ErrRemoteDisabled
+	// The origin is picked from the source, as in murklet: http(s) URLs go to the
+	// HTTP origin, everything else to the local one. Each origin has its own policy.
+	var pol config.OriginPolicy
+	if isRemote(p.Source) {
+		if !cfg.Origins.HTTP.Enabled {
+			return p, ErrRemoteDisabled
+		}
+		allow := origin.NewHostAllowlist(cfg.Origins.HTTP.AllowedHosts)
+		if _, err := origin.ValidateRemoteURL(p.Source, allow, true); err != nil {
+			return p, originErr(err)
+		}
+		p.Origin, pol = OriginHTTP, cfg.Origins.HTTP.Policy
+	} else {
+		if !cfg.Origins.Local.Enabled {
+			return p, ErrLocalDisabled
+		}
+		if err := origin.ValidatePath(p.Source); err != nil {
+			return p, err
+		}
+		p.Origin, pol = OriginLocal, cfg.Origins.Local.Policy
 	}
-	if err := origin.ValidatePath(p.Source); err != nil {
-		return p, err
-	}
-
-	pol := cfg.Origins.Local.Policy
 	preset := q.Get("preset")
 	if pol.PresetsOnly && preset == "" {
-		return p, fmt.Errorf("%w: origin 'local' policy requires a named 'preset' parameter (presets_only)", ErrForbidden)
+		return p, fmt.Errorf("%w: origin '%s' policy requires a named 'preset' parameter (presets_only)", ErrForbidden, p.Origin)
 	}
 	if pol.PresetsOnly && hasTransformOverrides(q) {
-		return p, fmt.Errorf("%w: ad-hoc transformation parameters are forbidden by origin 'local' policy (presets_only)", ErrForbidden)
+		return p, fmt.Errorf("%w: ad-hoc transformation parameters are forbidden by origin '%s' policy (presets_only)", ErrForbidden, p.Origin)
 	}
 	if preset != "" && !presetAllowed(pol, preset) {
-		return p, fmt.Errorf("%w: preset %q is not permitted for origin 'local'", ErrForbidden, preset)
+		return p, fmt.Errorf("%w: preset %q is not permitted for origin '%s'", ErrForbidden, preset, p.Origin)
 	}
 
-	maxDim := effectiveMaxDimension(cfg)
+	maxDim := effectiveMaxDimension(cfg, pol)
 	base := spec.Default()
 	presetDPR := 100
 	if preset != "" {
@@ -103,7 +122,7 @@ func Resolve(cfg config.Config, q url.Values, accept string) (Plan, error) {
 		}
 	}
 	if !formatAllowed(allowed, sp.Format) {
-		return p, fmt.Errorf("%w: output format %q is not permitted for origin 'local'", ErrForbidden, sp.Format)
+		return p, fmt.Errorf("%w: output format %q is not permitted for origin '%s'", ErrForbidden, sp.Format, p.Origin)
 	}
 
 	if sp.Watermark == nil && pol.DefaultWatermark != "" {
@@ -116,8 +135,7 @@ func Resolve(cfg config.Config, q url.Values, accept string) (Plan, error) {
 	}
 
 	p.Spec = sp
-	p.Origin = OriginID
-	p.Key = spec.Key(OriginID, p.Source, sp)
+	p.Key = spec.Key(p.Origin, p.Source, sp)
 	p.CacheControl = cfg.Server.CacheControl
 	if pol.CacheControl != "" {
 		p.CacheControl = pol.CacheControl
@@ -144,7 +162,7 @@ var transformKeys = []string{
 }
 
 // presetAllowed is true when allowed_presets is empty or lists name.
-func presetAllowed(pol config.LocalPolicy, name string) bool {
+func presetAllowed(pol config.OriginPolicy, name string) bool {
 	if len(pol.AllowedPresets) == 0 {
 		return true
 	}
@@ -157,7 +175,7 @@ func presetAllowed(pol config.LocalPolicy, name string) bool {
 }
 
 // allowedFormats parses allowed_formats (validated at startup). Empty means all.
-func allowedFormats(pol config.LocalPolicy) []spec.Format {
+func allowedFormats(pol config.OriginPolicy) []spec.Format {
 	out := make([]spec.Format, 0, len(pol.AllowedFormats))
 	for _, raw := range pol.AllowedFormats {
 		if f, err := spec.ParseFormat(raw); err == nil {
@@ -181,9 +199,9 @@ func formatAllowed(allowed []spec.Format, f spec.Format) bool {
 
 // effectiveMaxDimension is the origin's max_target_dimension when it is tighter
 // than the global limit, otherwise the global limit.
-func effectiveMaxDimension(cfg config.Config) int {
+func effectiveMaxDimension(cfg config.Config, pol config.OriginPolicy) int {
 	g := cfg.Limits.MaxTargetDimension
-	if m := cfg.Origins.Local.Policy.MaxTargetDimension; m != nil && *m < g {
+	if m := pol.MaxTargetDimension; m != nil && *m < g {
 		return *m
 	}
 	return g
@@ -194,4 +212,17 @@ func effectiveMaxDimension(cfg config.Config) int {
 func defaultWatermark(name string) *spec.WatermarkSpec {
 	pos, _ := spec.ParseGravity("se")
 	return &spec.WatermarkSpec{Name: name, Pos: pos, Opacity: 50, Scale: 20}
+}
+
+func isRemote(src string) bool {
+	return strings.HasPrefix(strings.ToLower(src), "http://") || strings.HasPrefix(strings.ToLower(src), "https://")
+}
+
+// originErr maps origin validation failures: refused hosts and addresses are
+// policy denials (403), malformed URLs are bad requests (400).
+func originErr(err error) error {
+	if errors.Is(err, origin.ErrHostNotAllowed) || errors.Is(err, origin.ErrForbiddenIP) {
+		return fmt.Errorf("%w: %w", ErrForbidden, err)
+	}
+	return err
 }

@@ -3,6 +3,7 @@
 package server
 
 import (
+	"context"
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
@@ -30,7 +31,8 @@ import (
 // Server holds the origin, cache, metrics and in-flight coalescing state.
 type Server struct {
 	cfg     config.Config
-	origin  *origin.Local
+	local   *origin.Local // nil when [origins.local] is disabled
+	remote  *origin.HTTP  // nil when [origins.http] is disabled
 	cache   *cache.FS
 	metrics *metrics.Registry
 	group   singleflight.Group
@@ -42,9 +44,23 @@ func New(cfg config.Config) (*Server, error) {
 	if err := plan.ValidatePresets(cfg); err != nil {
 		return nil, err
 	}
-	o, err := origin.NewLocal(cfg.Origins.Local.Root, cfg.Limits.MaxInputBytes)
-	if err != nil {
-		return nil, err
+	var local *origin.Local
+	if cfg.Origins.Local.Enabled {
+		l, err := origin.NewLocal(cfg.Origins.Local.Root, cfg.Limits.MaxInputBytes)
+		if err != nil {
+			return nil, err
+		}
+		local = l
+	}
+	var remote *origin.HTTP
+	if h := cfg.Origins.HTTP; h.Enabled {
+		remote = origin.NewHTTP(origin.HTTPConfig{
+			Allowlist:      origin.NewHostAllowlist(h.AllowedHosts),
+			MaxBytes:       cfg.Limits.MaxInputBytes,
+			Timeout:        time.Duration(h.TimeoutSecs) * time.Second,
+			ConnectTimeout: time.Duration(h.ConnectTimeoutSecs) * time.Second,
+			MaxRedirects:   h.MaxRedirects,
+		})
 	}
 	c, err := cache.NewFS(cfg.Cache.Dir, cfg.Cache.MaxEntryBytes)
 	if err != nil {
@@ -54,7 +70,7 @@ func New(cfg config.Config) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Server{cfg: cfg, origin: o, cache: c, metrics: metrics.New(), wms: wms}, nil
+	return &Server{cfg: cfg, local: local, remote: remote, cache: c, metrics: metrics.New(), wms: wms}, nil
 }
 
 // Handler returns the routed HTTP handler.
@@ -90,7 +106,7 @@ func (s *Server) load(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	data, hit, shared, err := s.get(p)
+	data, hit, shared, err := s.get(r.Context(), p)
 	if err != nil {
 		s.fail(w, start, "none", transformStatus(err), userMessage(err))
 		return
@@ -127,7 +143,9 @@ func (s *Server) load(w http.ResponseWriter, r *http.Request) {
 
 // get returns the variant bytes from cache, or produces them once per digest.
 // It reports whether the cache hit and whether this caller shared another's work.
-func (s *Server) get(p plan.Plan) (data []byte, hit, shared bool, err error) {
+// The request context is detached before singleflight: one client leaving must not
+// cancel a fetch other clients wait on. The client timeouts still bound it.
+func (s *Server) get(ctx context.Context, p plan.Plan) (data []byte, hit, shared bool, err error) {
 	data, hit, err = s.cache.Get(p.Key)
 	if err != nil {
 		s.metrics.CacheError()
@@ -138,7 +156,7 @@ func (s *Server) get(p plan.Plan) (data []byte, hit, shared bool, err error) {
 		return data, true, false, nil
 	}
 	v, err, shared := s.group.Do(p.Key.Digest, func() (any, error) {
-		return s.produce(p)
+		return s.produce(context.WithoutCancel(ctx), p)
 	})
 	if err != nil {
 		return nil, false, shared, err
@@ -147,12 +165,12 @@ func (s *Server) get(p plan.Plan) (data []byte, hit, shared bool, err error) {
 }
 
 // produce runs on a cache miss, once per digest thanks to singleflight.
-func (s *Server) produce(p plan.Plan) ([]byte, error) {
+func (s *Server) produce(ctx context.Context, p plan.Plan) ([]byte, error) {
 	end := s.metrics.BeginTransform()
 	defer end()
 	t0 := time.Now()
 
-	raw, err := s.origin.Fetch(p.Source)
+	raw, err := s.fetch(ctx, p)
 	if err != nil {
 		return nil, err
 	}
@@ -179,6 +197,14 @@ func (s *Server) produce(p plan.Plan) ([]byte, error) {
 		slog.Error("cache write", "err", err)
 	}
 	return out, nil
+}
+
+// fetch reads the source bytes from the origin the plan selected.
+func (s *Server) fetch(ctx context.Context, p plan.Plan) ([]byte, error) {
+	if p.Origin == plan.OriginHTTP {
+		return s.remote.Fetch(ctx, p.Source)
+	}
+	return s.local.Fetch(p.Source)
 }
 
 func (s *Server) cleanup(w http.ResponseWriter, r *http.Request) {
@@ -242,7 +268,7 @@ func statusLabel(code int) string {
 // errStatus maps a plan error to an HTTP status.
 func errStatus(err error) int {
 	switch {
-	case errors.Is(err, plan.ErrRemoteDisabled), errors.Is(err, plan.ErrForbidden):
+	case errors.Is(err, plan.ErrRemoteDisabled), errors.Is(err, plan.ErrLocalDisabled), errors.Is(err, plan.ErrForbidden):
 		return http.StatusForbidden
 	case errors.Is(err, origin.ErrInvalidPath), errors.Is(err, spec.ErrInvalid):
 		return http.StatusBadRequest
@@ -257,8 +283,13 @@ func transformStatus(err error) int {
 		return http.StatusBadRequest
 	case errors.Is(err, origin.ErrNotFound):
 		return http.StatusNotFound
-	case errors.Is(err, origin.ErrPathEscape), errors.Is(err, origin.ErrNotRegular):
+	case errors.Is(err, origin.ErrPathEscape), errors.Is(err, origin.ErrNotRegular),
+		errors.Is(err, origin.ErrHostNotAllowed), errors.Is(err, origin.ErrForbiddenIP):
 		return http.StatusForbidden
+	case errors.Is(err, origin.ErrTimeout):
+		return http.StatusGatewayTimeout
+	case errors.Is(err, origin.ErrTooManyRedirects), errors.Is(err, origin.ErrUpstream):
+		return http.StatusBadGateway
 	case errors.Is(err, origin.ErrTooLarge), errors.Is(err, transform.ErrTooManyPixels), errors.Is(err, cache.ErrTooLarge):
 		return http.StatusRequestEntityTooLarge
 	case errors.Is(err, transform.ErrUnsupportedMedia):

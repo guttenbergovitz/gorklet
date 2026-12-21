@@ -1,0 +1,44 @@
+# Offline policy suite for murklet-http.toml. Runs under murklet test-policy and gorklet test-policy.
+
+[[case]]
+name = "allowlisted host is served by the http origin"
+request = "/load?url=https://upload.wikimedia.org/a.jpg&w=300&f=webp"
+expect = "allow"
+origin = "http"
+format = "webp"
+width = 300
+
+[[case]]
+name = "wildcard subdomain of an allowlisted suffix is served"
+request = "/load?url=https://cdn.example.org/a.jpg&w=300"
+expect = "allow"
+origin = "http"
+
+[[case]]
+name = "unlisted host is denied"
+request = "/load?url=https://unlisted.example.net/a.jpg&w=300"
+expect = "deny"
+reason_contains = "allowlist"
+
+[[case]]
+name = "loopback literal is denied even when the host is allowlisted"
+request = "/load?url=http://127.0.0.1/a.jpg&w=300"
+expect = "deny"
+reason_contains = "forbidden IP"
+
+[[case]]
+name = "IPv6 loopback literal is denied"
+request = "/load?url=http://[::1]/a.jpg&w=300"
+expect = "deny"
+reason_contains = "forbidden IP"
+
+[[case]]
+name = "embedded credentials are denied"
+request = "/load?url=https://user:pw@upload.wikimedia.org/a.jpg&w=300"
+expect = "deny"
+reason_contains = "credentials"
+
+[[case]]
+name = "non-http scheme is denied"
+request = "/load?url=ftp://upload.wikimedia.org/a.jpg&w=300"
+expect = "deny"
