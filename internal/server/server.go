@@ -19,6 +19,7 @@ import (
 
 	"github.com/guttenbergovitz/gorklet/internal/cache"
 	"github.com/guttenbergovitz/gorklet/internal/config"
+	"github.com/guttenbergovitz/gorklet/internal/limits"
 	"github.com/guttenbergovitz/gorklet/internal/metrics"
 	"github.com/guttenbergovitz/gorklet/internal/origin"
 	"github.com/guttenbergovitz/gorklet/internal/plan"
@@ -34,6 +35,7 @@ type Server struct {
 	local   *origin.Local // nil when [origins.local] is disabled
 	remote  *origin.HTTP  // nil when [origins.http] is disabled
 	s3      *origin.S3    // nil when [origins.s3] is disabled
+	gates   *limits.Gates // concurrency and memory gates shared by all misses
 	cache   *cache.FS
 	metrics *metrics.Registry
 	group   singleflight.Group
@@ -95,7 +97,14 @@ func New(cfg config.Config) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Server{cfg: cfg, local: local, remote: remote, s3: s3, cache: c, metrics: metrics.New(), wms: wms}, nil
+	gates := limits.New(
+		cfg.Limits.MaxPendingTransforms,
+		cfg.Limits.MaxConcurrentFetches,
+		cfg.Limits.MaxConcurrentTransforms,
+		cfg.Limits.MaxInFlightSourceBytes,
+		time.Duration(cfg.Limits.TransformQueueTimeoutSecs)*time.Second,
+	)
+	return &Server{cfg: cfg, local: local, remote: remote, s3: s3, gates: gates, cache: c, metrics: metrics.New(), wms: wms}, nil
 }
 
 // Handler returns the routed HTTP handler.
@@ -133,7 +142,7 @@ func (s *Server) load(w http.ResponseWriter, r *http.Request) {
 
 	data, hit, shared, err := s.get(r.Context(), p)
 	if err != nil {
-		s.fail(w, start, "none", transformStatus(err), userMessage(err))
+		s.failTransform(w, start, err)
 		return
 	}
 
@@ -191,14 +200,36 @@ func (s *Server) get(ctx context.Context, p plan.Plan) (data []byte, hit, shared
 
 // produce runs on a cache miss, once per digest thanks to singleflight.
 func (s *Server) produce(ctx context.Context, p plan.Plan) ([]byte, error) {
+	// Only the singleflight leader gets here, so followers never take a pending slot.
+	releasePending, err := s.gates.TryPending()
+	if err != nil {
+		return nil, err
+	}
+	defer releasePending()
+
 	end := s.metrics.BeginTransform()
 	defer end()
 	t0 := time.Now()
 
-	raw, err := s.fetch(ctx, p)
+	res := s.gates.Reserve()
+	defer res.Release()
+
+	releaseFetch, err := s.gates.AcquireFetch(ctx)
 	if err != nil {
 		return nil, err
 	}
+	raw, err := s.fetch(ctx, p, res)
+	releaseFetch()
+	if err != nil {
+		return nil, err
+	}
+
+	releaseTransform, err := s.gates.AcquireTransform(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer releaseTransform()
+
 	img, err := transform.Decode(raw, s.cfg.Limits.MaxDecodedPixels)
 	if err != nil {
 		return nil, err
@@ -225,14 +256,14 @@ func (s *Server) produce(ctx context.Context, p plan.Plan) ([]byte, error) {
 }
 
 // fetch reads the source bytes from the origin the plan selected.
-func (s *Server) fetch(ctx context.Context, p plan.Plan) ([]byte, error) {
+func (s *Server) fetch(ctx context.Context, p plan.Plan, res origin.Reserver) ([]byte, error) {
 	switch p.Origin {
 	case plan.OriginHTTP:
-		return s.remote.Fetch(ctx, p.Source)
+		return s.remote.Fetch(ctx, p.Source, res)
 	case plan.OriginS3:
-		return s.s3.Fetch(ctx, p.Source)
+		return s.s3.Fetch(ctx, p.Source, res)
 	}
-	return s.local.Fetch(p.Source)
+	return s.local.Fetch(ctx, p.Source, res)
 }
 
 func (s *Server) cleanup(w http.ResponseWriter, r *http.Request) {
@@ -263,6 +294,17 @@ func (s *Server) fail(w http.ResponseWriter, start time.Time, cache string, code
 	httpError(w, code, msg)
 	s.metrics.Load(cache, statusLabel(code))
 	slog.Info("load", "cache", cache, "status", code, "duration_ms", ms(start))
+}
+
+// failTransform answers a transform or fetch failure. A saturated gate is
+// counted per reason and answered 503 with Retry-After, as murklet does.
+func (s *Server) failTransform(w http.ResponseWriter, start time.Time, err error) {
+	var busy limits.Busy
+	if errors.As(err, &busy) {
+		s.metrics.Backpressure(string(busy.Reason))
+		w.Header().Set("Retry-After", "2")
+	}
+	s.fail(w, start, "none", transformStatus(err), userMessage(err))
 }
 
 // record logs and counts a successful /load response.
@@ -316,6 +358,8 @@ func transformStatus(err error) int {
 		return http.StatusForbidden
 	case errors.Is(err, origin.ErrTimeout):
 		return http.StatusGatewayTimeout
+	case isBusy(err):
+		return http.StatusServiceUnavailable
 	case errors.Is(err, origin.ErrTooManyRedirects), errors.Is(err, origin.ErrUpstream):
 		return http.StatusBadGateway
 	case errors.Is(err, origin.ErrTooLarge), errors.Is(err, transform.ErrTooManyPixels), errors.Is(err, cache.ErrTooLarge):
@@ -368,4 +412,9 @@ func contentType(f spec.Format) string {
 		return "image/avif"
 	}
 	return "application/octet-stream"
+}
+
+func isBusy(err error) bool {
+	var busy limits.Busy
+	return errors.As(err, &busy)
 }

@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -86,7 +85,7 @@ func NewS3(cfg S3Config) (*S3, error) {
 }
 
 // Fetch reads s3://<key> (or a bare key) from the bucket.
-func (s *S3) Fetch(ctx context.Context, raw string) ([]byte, error) {
+func (s *S3) Fetch(ctx context.Context, raw string, res Reserver) ([]byte, error) {
 	key, err := ValidateS3Key(raw)
 	if err != nil {
 		return nil, err
@@ -124,12 +123,9 @@ func (s *S3) Fetch(ctx context.Context, raw string) ([]byte, error) {
 	case resp.ContentLength > s.cfg.MaxBytes:
 		return nil, fmt.Errorf("%w: declared %d bytes, limit %d", ErrTooLarge, resp.ContentLength, s.cfg.MaxBytes)
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, s.cfg.MaxBytes+1))
+	body, err := readBounded(ctx, resp.Body, s.cfg.MaxBytes, res)
 	if err != nil {
 		return nil, transportErr(err)
-	}
-	if int64(len(body)) > s.cfg.MaxBytes {
-		return nil, ErrTooLarge
 	}
 	return body, nil
 }

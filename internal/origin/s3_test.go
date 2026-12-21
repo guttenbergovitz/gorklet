@@ -119,7 +119,7 @@ func TestFetchSendsVerifiableSigV4Request(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := s.Fetch(context.Background(), "s3://a b/c.jpg")
+	got, err := s.Fetch(context.Background(), "s3://a b/c.jpg", nil)
 	if err != nil || string(got) != "signed-ok" {
 		t.Fatalf("got %q, %v", got, err)
 	}
@@ -144,16 +144,16 @@ func TestS3StatusMapping(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	if _, err := s.Fetch(ctx, "missing.jpg"); !errors.Is(err, ErrNotFound) {
+	if _, err := s.Fetch(ctx, "missing.jpg", nil); !errors.Is(err, ErrNotFound) {
 		t.Errorf("404: got %v", err)
 	}
-	if _, err := s.Fetch(ctx, "redirect.jpg"); !errors.Is(err, ErrUpstream) {
+	if _, err := s.Fetch(ctx, "redirect.jpg", nil); !errors.Is(err, ErrUpstream) {
 		t.Errorf("redirect is an upstream error: got %v", err)
 	}
-	if _, err := s.Fetch(ctx, "denied.jpg"); !errors.Is(err, ErrUpstream) {
+	if _, err := s.Fetch(ctx, "denied.jpg", nil); !errors.Is(err, ErrUpstream) {
 		t.Errorf("403: got %v", err)
 	}
-	if _, err := s.Fetch(ctx, "big.jpg"); !errors.Is(err, ErrTooLarge) {
+	if _, err := s.Fetch(ctx, "big.jpg", nil); !errors.Is(err, ErrTooLarge) {
 		t.Errorf("too large: got %v", err)
 	}
 }

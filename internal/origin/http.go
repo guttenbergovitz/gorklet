@@ -4,11 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"net/url"
 	"time"
+
+	"github.com/guttenbergovitz/gorklet/internal/limits"
 )
 
 // Errors returned by the HTTP origin. Each maps to one HTTP status in the server.
@@ -109,7 +110,7 @@ func (h *HTTP) dial(ctx context.Context, d *net.Dialer, network, addr string) (n
 
 // Fetch returns the body of raw, or an error wrapping one of the origin sentinels.
 // ctx bounds the whole fetch, in addition to the configured client timeout.
-func (h *HTTP) Fetch(ctx context.Context, raw string) ([]byte, error) {
+func (h *HTTP) Fetch(ctx context.Context, raw string, res Reserver) ([]byte, error) {
 	cur, err := ValidateRemoteURL(raw, h.allow, h.enforceIP)
 	if err != nil {
 		return nil, err
@@ -144,11 +145,11 @@ func (h *HTTP) Fetch(ctx context.Context, raw string) ([]byte, error) {
 			continue
 		}
 		defer func() { _ = resp.Body.Close() }()
-		return h.readBody(resp)
+		return h.readBody(ctx, resp, res)
 	}
 }
 
-func (h *HTTP) readBody(resp *http.Response) ([]byte, error) {
+func (h *HTTP) readBody(ctx context.Context, resp *http.Response, res Reserver) ([]byte, error) {
 	switch {
 	case resp.StatusCode == http.StatusNotFound:
 		return nil, fmt.Errorf("%w: upstream returned 404", ErrNotFound)
@@ -157,13 +158,9 @@ func (h *HTTP) readBody(resp *http.Response) ([]byte, error) {
 	case resp.ContentLength > h.maxBytes:
 		return nil, fmt.Errorf("%w: declared %d bytes, limit %d", ErrTooLarge, resp.ContentLength, h.maxBytes)
 	}
-	// Read one byte past the limit, so an oversized body is detected without buffering it all.
-	body, err := io.ReadAll(io.LimitReader(resp.Body, h.maxBytes+1))
+	body, err := readBounded(ctx, resp.Body, h.maxBytes, res)
 	if err != nil {
 		return nil, transportErr(err)
-	}
-	if int64(len(body)) > h.maxBytes {
-		return nil, ErrTooLarge
 	}
 	return body, nil
 }
@@ -179,8 +176,9 @@ func isRedirect(code int) bool {
 
 // transportErr keeps our sentinels intact and turns timeouts into ErrTimeout.
 func transportErr(err error) error {
-	if errors.Is(err, ErrForbiddenIP) {
-		return ErrForbiddenIP
+	var busy limits.Busy
+	if errors.Is(err, ErrForbiddenIP) || errors.Is(err, ErrTooLarge) || errors.As(err, &busy) {
+		return err
 	}
 	var ne net.Error
 	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout()) {

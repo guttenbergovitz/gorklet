@@ -25,6 +25,7 @@ type Registry struct {
 	transforms map[string]*atomic.Uint64 // key: origin|format
 	cleanups   atomic.Uint64
 	cacheErrs  atomic.Uint64
+	backpress  map[string]*atomic.Uint64 // key: reason
 	inFlight   atomic.Int64
 	durBuckets []atomic.Uint64 // cumulative counts are computed on render
 	durCount   atomic.Uint64
@@ -35,7 +36,11 @@ func New() *Registry {
 	r := &Registry{
 		loads:      map[string]*atomic.Uint64{},
 		transforms: map[string]*atomic.Uint64{},
+		backpress:  map[string]*atomic.Uint64{},
 		durBuckets: make([]atomic.Uint64, len(buckets)),
+	}
+	for _, reason := range []string{"pending", "fetch", "transform", "budget"} {
+		r.backpress[reason] = new(atomic.Uint64)
 	}
 	for _, c := range caches {
 		for _, s := range statuses {
@@ -65,7 +70,14 @@ func (r *Registry) Transform(origin, format string) {
 }
 
 func (r *Registry) CacheCleanup() { r.cleanups.Add(1) }
-func (r *Registry) CacheError()   { r.cacheErrs.Add(1) }
+
+// Backpressure counts one request shed by a gate. Unknown reasons are dropped.
+func (r *Registry) Backpressure(reason string) {
+	if c, ok := r.backpress[reason]; ok {
+		c.Add(1)
+	}
+}
+func (r *Registry) CacheError() { r.cacheErrs.Add(1) }
 
 // BeginTransform marks a transform as in flight; call the returned function when it ends.
 func (r *Registry) BeginTransform() func() {
@@ -103,6 +115,10 @@ func (r *Registry) Write(w io.Writer) {
 	_, _ = fmt.Fprintf(w, "gorklet_cache_cleanups_total %d\n", r.cleanups.Load())
 	_, _ = fmt.Fprintln(w, "# TYPE gorklet_cache_errors_total counter")
 	_, _ = fmt.Fprintf(w, "gorklet_cache_errors_total %d\n", r.cacheErrs.Load())
+	_, _ = fmt.Fprintln(w, "# TYPE gorklet_backpressure_rejections_total counter")
+	for _, reason := range []string{"pending", "fetch", "transform", "budget"} {
+		_, _ = fmt.Fprintf(w, "gorklet_backpressure_rejections_total{reason=%q} %d\n", reason, r.backpress[reason].Load())
+	}
 	_, _ = fmt.Fprintln(w, "# TYPE gorklet_in_flight_transforms gauge")
 	_, _ = fmt.Fprintf(w, "gorklet_in_flight_transforms %d\n", r.inFlight.Load())
 

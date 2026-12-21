@@ -40,7 +40,7 @@ func TestFetchReturnsBody(t *testing.T) {
 		_, _ = w.Write([]byte("image-bytes"))
 	})
 	o := testOrigin(t, []string{"127.0.0.1"}, 1024, 5)
-	got, err := o.Fetch(context.Background(), s.URL+"/a.jpg")
+	got, err := o.Fetch(context.Background(), s.URL+"/a.jpg", nil)
 	if err != nil || !bytes.Equal(got, []byte("image-bytes")) {
 		t.Fatalf("got %q, %v", got, err)
 	}
@@ -50,11 +50,11 @@ func TestFetchEnforcesAllowlistAndIPBlockWithoutTestHook(t *testing.T) {
 	s := newServer(t, func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("x")) })
 	// Production settings: loopback is forbidden even when allowlisted.
 	o := NewHTTP(HTTPConfig{Allowlist: NewHostAllowlist([]string{"127.0.0.1"}), MaxBytes: 1024, Timeout: time.Second, ConnectTimeout: time.Second, MaxRedirects: 5})
-	if _, err := o.Fetch(context.Background(), s.URL+"/a.jpg"); !errors.Is(err, ErrForbiddenIP) {
+	if _, err := o.Fetch(context.Background(), s.URL+"/a.jpg", nil); !errors.Is(err, ErrForbiddenIP) {
 		t.Fatalf("loopback literal: got %v, want ErrForbiddenIP", err)
 	}
 	// Host not in the allowlist.
-	if _, err := o.Fetch(context.Background(), "https://other.example.com/a.jpg"); !errors.Is(err, ErrHostNotAllowed) {
+	if _, err := o.Fetch(context.Background(), "https://other.example.com/a.jpg", nil); !errors.Is(err, ErrHostNotAllowed) {
 		t.Fatalf("unlisted host: got %v, want ErrHostNotAllowed", err)
 	}
 }
@@ -65,7 +65,7 @@ func TestDNSResolutionToForbiddenAddressIsRefused(t *testing.T) {
 	s := newServer(t, func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("x")) })
 	o := NewHTTP(HTTPConfig{Allowlist: NewHostAllowlist([]string{"localhost"}), MaxBytes: 1024, Timeout: time.Second, ConnectTimeout: time.Second, MaxRedirects: 5})
 	port := strings.TrimPrefix(s.URL, "http://127.0.0.1:")
-	if _, err := o.Fetch(context.Background(), "http://localhost:"+port+"/a.jpg"); !errors.Is(err, ErrForbiddenIP) {
+	if _, err := o.Fetch(context.Background(), "http://localhost:"+port+"/a.jpg", nil); !errors.Is(err, ErrForbiddenIP) {
 		t.Fatalf("got %v, want ErrForbiddenIP", err)
 	}
 }
@@ -88,19 +88,19 @@ func TestRedirectsAreFollowedAndEveryHopIsChecked(t *testing.T) {
 		}
 	})
 	o := testOrigin(t, []string{"127.0.0.1"}, 1024, 5)
-	if got, err := o.Fetch(context.Background(), s.URL+"/hop1"); err != nil || string(got) != "final-bytes" {
+	if got, err := o.Fetch(context.Background(), s.URL+"/hop1", nil); err != nil || string(got) != "final-bytes" {
 		t.Fatalf("chain: got %q, %v", got, err)
 	}
-	if _, err := o.Fetch(context.Background(), s.URL+"/loop"); !errors.Is(err, ErrTooManyRedirects) {
+	if _, err := o.Fetch(context.Background(), s.URL+"/loop", nil); !errors.Is(err, ErrTooManyRedirects) {
 		t.Fatalf("loop: got %v, want ErrTooManyRedirects", err)
 	}
 	// This origin has the IP checks off for the test server, so the redirect target
 	// is refused by the allowlist. IP-range rejection of a redirect hop is covered in
 	// ssrf_test.go, since a strict origin cannot reach a 127.0.0.1 test server.
-	if _, err := o.Fetch(context.Background(), s.URL+"/evil"); !errors.Is(err, ErrHostNotAllowed) {
+	if _, err := o.Fetch(context.Background(), s.URL+"/evil", nil); !errors.Is(err, ErrHostNotAllowed) {
 		t.Fatalf("redirect to unlisted host: got %v, want ErrHostNotAllowed", err)
 	}
-	if _, err := o.Fetch(context.Background(), s.URL+"/nolocation"); !errors.Is(err, ErrInvalidPath) {
+	if _, err := o.Fetch(context.Background(), s.URL+"/nolocation", nil); !errors.Is(err, ErrInvalidPath) {
 		t.Fatalf("missing Location: got %v, want ErrInvalidPath", err)
 	}
 }
@@ -121,16 +121,16 @@ func TestStatusAndSizeMapping(t *testing.T) {
 		}
 	})
 	o := testOrigin(t, []string{"127.0.0.1"}, 1024, 5)
-	if _, err := o.Fetch(context.Background(), s.URL+"/404"); !errors.Is(err, ErrNotFound) {
+	if _, err := o.Fetch(context.Background(), s.URL+"/404", nil); !errors.Is(err, ErrNotFound) {
 		t.Errorf("404: got %v", err)
 	}
-	if _, err := o.Fetch(context.Background(), s.URL+"/500"); !errors.Is(err, ErrUpstream) {
+	if _, err := o.Fetch(context.Background(), s.URL+"/500", nil); !errors.Is(err, ErrUpstream) {
 		t.Errorf("500: got %v", err)
 	}
-	if _, err := o.Fetch(context.Background(), s.URL+"/big-declared"); !errors.Is(err, ErrTooLarge) {
+	if _, err := o.Fetch(context.Background(), s.URL+"/big-declared", nil); !errors.Is(err, ErrTooLarge) {
 		t.Errorf("declared too large: got %v", err)
 	}
-	if _, err := o.Fetch(context.Background(), s.URL+"/big-streamed"); !errors.Is(err, ErrTooLarge) {
+	if _, err := o.Fetch(context.Background(), s.URL+"/big-streamed", nil); !errors.Is(err, ErrTooLarge) {
 		t.Errorf("streamed too large: got %v", err)
 	}
 }
@@ -143,7 +143,7 @@ func TestSlowUpstreamTimesOut(t *testing.T) {
 		}
 	})
 	o := NewHTTP(HTTPConfig{Allowlist: NewHostAllowlist([]string{"127.0.0.1"}), MaxBytes: 1024, Timeout: 200 * time.Millisecond, ConnectTimeout: time.Second, MaxRedirects: 5, allowPrivateForTest: true})
-	if _, err := o.Fetch(context.Background(), s.URL+"/slow"); !errors.Is(err, ErrTimeout) {
+	if _, err := o.Fetch(context.Background(), s.URL+"/slow", nil); !errors.Is(err, ErrTimeout) {
 		t.Fatalf("got %v, want ErrTimeout", err)
 	}
 }
