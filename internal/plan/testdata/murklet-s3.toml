@@ -1,0 +1,9 @@
+# Shared fixture: S3 origin. murklet explain and gorklet's golden test read it.
+[origins.local]
+enabled = true
+root = "."
+
+[origins.s3]
+enabled = true
+bucket = "products"
+region = "eu-central-1"
