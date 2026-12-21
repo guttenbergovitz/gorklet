@@ -44,7 +44,22 @@ The workloads are close but not identical: murklet's tree uses four variants per
 directory and the same shard count, and its timing includes its own bookkeeping. Read the
 eviction row as an order of magnitude, not as a verdict.
 
-## Known gap
+## WebP effort
 
-WebP encoding is the largest difference (about 7×). Options, not yet evaluated: lower
-encoder effort, or a faster encoder preset. Either changes output size. Tracked as a beads issue.
+Lossless WebP effort was measured on the five-image corpus (800 px wide, Lanczos), encode time
+and size per level. Encode time only, not the whole request; murklet's sizes are its full
+output at 800 wide.
+
+| Level | Encode time, 5 images (ms) | Size vs effort 6 | Size vs murklet |
+| --- | --- | --- | --- |
+| 0 | 8 to 19 | +2.7% to +17% | -15% to +1% |
+| 2 (chosen) | 28 to 84 | +1.6% to +4.5% | -25% to -2% |
+| 6 (was) | 64 to 188 | baseline | -23% to +0% (vs murklet) |
+| 9 | 1530 to 10105 | -0.5% to -2% | not used |
+
+Effort 2 is the default: about 2x faster than effort 6, smaller than murklet on all five files.
+Effort 9 is far too slow for a request path. Changing the effort changes output bytes, so
+`cache.RenderVersion` was bumped to `2` (ADR 0006): old WebP variants are cleared on startup.
+
+Remaining gap: encode time is still above murklet's whole-request time on most files. Murklet's
+WebP encoder is a different implementation, so this is not a like-for-like comparison.
