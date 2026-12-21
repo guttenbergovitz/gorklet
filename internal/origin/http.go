@@ -184,5 +184,11 @@ func transportErr(err error) error {
 	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout()) {
 		return ErrTimeout
 	}
+	// url.Error carries the full upstream URL, query included. Signed CDN URLs keep
+	// their tokens there, and this text is logged, so only the cause is kept.
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		err = ue.Err
+	}
 	return fmt.Errorf("upstream request failed: %w", err)
 }
