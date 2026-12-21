@@ -43,6 +43,9 @@ func Decode(src []byte, lim Limits) (*image.NRGBA, error) {
 	if isAnimatedWebP(src) {
 		return animatedFirstFrame(src)
 	}
+	if isGIFHeader(src) {
+		return gifFirstFrame(src)
+	}
 	img, format, err := image.Decode(bytes.NewReader(src))
 	if err != nil {
 		return nil, ErrUnsupportedMedia
