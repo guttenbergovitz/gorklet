@@ -30,7 +30,8 @@ var (
 
 // Decode reads the header first, so an oversized image (more than maxPixels,
 // the decompression-bomb guard) is refused before its pixels are allocated.
-// The result is upright: EXIF orientation is applied for JPEG sources.
+// The result is upright: EXIF orientation is applied for JPEG, PNG and WebP sources,
+// as murklet does.
 func Decode(src []byte, maxPixels int64) (*image.NRGBA, error) {
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(src))
 	if err != nil {
@@ -39,17 +40,14 @@ func Decode(src []byte, maxPixels int64) (*image.NRGBA, error) {
 	if int64(cfg.Width)*int64(cfg.Height) > maxPixels {
 		return nil, ErrTooManyPixels
 	}
-	img, _, err := image.Decode(bytes.NewReader(src))
+	img, format, err := image.Decode(bytes.NewReader(src))
 	if err != nil {
 		return nil, ErrUnsupportedMedia
 	}
 	n := toNRGBA(img)
-	return applyOrientation(n, jpegOrientation(src)), nil
+	return applyOrientation(n, orientationOf(src, format)), nil
 }
 
-// Process applies the spec to a decoded (upright) image and returns the encoded variant.
-// Process applies the transform in murklet order and encodes the result.
-// wm is the decoded watermark named by s.Watermark, nil when none is requested.
 // Result is an encoded variant plus the facts the diagnostic headers report.
 type Result struct {
 	Bytes      []byte
@@ -59,7 +57,9 @@ type Result struct {
 	AutoFilter bool   // the filter was chosen by default, not requested
 }
 
-// Process runs the pipeline on src and encodes the result.
+// Process applies the spec to a decoded (upright) image in murklet's order and
+// encodes the result. wm is the decoded watermark named by s.Watermark, nil when
+// none is requested.
 func Process(src *image.NRGBA, s spec.Spec, wm *image.NRGBA) (Result, error) {
 	img := rotate(src, s.Rotate)
 	img = flip(img, s.Flip)
