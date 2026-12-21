@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"regexp"
 	"strings"
@@ -68,9 +69,25 @@ type OriginPolicy struct {
 	CacheControl       string   `toml:"cache_control"`
 }
 
+// S3 configures the S3-compatible origin (`[origins.s3]`), off by default.
+type S3 struct {
+	Enabled            bool         `toml:"enabled"`
+	Bucket             string       `toml:"bucket"`
+	Region             string       `toml:"region"`
+	Endpoint           string       `toml:"endpoint"`
+	PathStyle          *bool        `toml:"path_style"`
+	Prefix             string       `toml:"prefix"`
+	AccessKeyID        string       `toml:"access_key_id"`
+	SecretAccessKey    string       `toml:"secret_access_key"`
+	TimeoutSecs        int          `toml:"timeout_secs"`
+	ConnectTimeoutSecs int          `toml:"connect_timeout_secs"`
+	Policy             OriginPolicy `toml:"policy"`
+}
+
 type Origins struct {
 	Local Local `toml:"local"`
 	HTTP  HTTP  `toml:"http"`
+	S3    S3    `toml:"s3"`
 }
 
 // Preset is a named transform (`[presets.<name>]`), with the same keys as murklet.
@@ -136,7 +153,7 @@ func Default() Config {
 		},
 		Cache:   Cache{Dir: "./cache", MaxEntryBytes: 50 << 20},
 		Limits:  Limits{MaxInputBytes: 50 << 20, MaxSourceDimension: 16384, MaxTargetDimension: 8192, MaxDecodedPixels: 50_000_000},
-		Origins: Origins{Local: Local{Enabled: true, Root: "./assets"}, HTTP: HTTP{TimeoutSecs: 15, ConnectTimeoutSecs: 5, MaxRedirects: 5}},
+		Origins: Origins{Local: Local{Enabled: true, Root: "./assets"}, HTTP: HTTP{TimeoutSecs: 15, ConnectTimeoutSecs: 5, MaxRedirects: 5}, S3: S3{Region: "us-east-1", TimeoutSecs: 15, ConnectTimeoutSecs: 5}},
 	}
 }
 
@@ -165,6 +182,13 @@ func Parse(data []byte) (Config, error) {
 	}
 	if s := os.Getenv("GORKLET_CLEANUP_TOKEN"); s != "" {
 		cfg.Server.CleanupToken = s
+	}
+	// AWS-standard variables fill in S3 credentials when the file leaves them empty, as in murklet.
+	if cfg.Origins.S3.AccessKeyID == "" {
+		cfg.Origins.S3.AccessKeyID = os.Getenv("AWS_ACCESS_KEY_ID")
+	}
+	if cfg.Origins.S3.SecretAccessKey == "" {
+		cfg.Origins.S3.SecretAccessKey = os.Getenv("AWS_SECRET_ACCESS_KEY")
 	}
 	if err := cfg.Validate(); err != nil {
 		return Config{}, err
@@ -195,18 +219,22 @@ func (c Config) Validate() error {
 		c.Limits.MaxTargetDimension <= 0 || c.Limits.MaxDecodedPixels <= 0 {
 		add("limits.* must all be > 0")
 	}
-	if !c.Origins.Local.Enabled && !c.Origins.HTTP.Enabled {
-		add("at least one origin (origins.local or origins.http) must be enabled")
+	if !c.Origins.Local.Enabled && !c.Origins.HTTP.Enabled && !c.Origins.S3.Enabled {
+		add("at least one origin (origins.local, origins.http or origins.s3) must be enabled")
 	}
 	if c.Origins.Local.Enabled && c.Origins.Local.Root == "" {
 		add("origins.local.root must not be empty")
 	}
 	c.validateHTTP(add)
+	c.validateS3(add)
 	if c.Origins.Local.Enabled {
 		c.validatePolicy("origins.local", c.Origins.Local.Policy, add)
 	}
 	if c.Origins.HTTP.Enabled {
 		c.validatePolicy("origins.http", c.Origins.HTTP.Policy, add)
+	}
+	if c.Origins.S3.Enabled {
+		c.validatePolicy("origins.s3", c.Origins.S3.Policy, add)
 	}
 	for name, p := range c.Presets {
 		if !presetName.MatchString(name) {
@@ -254,6 +282,36 @@ func (c Config) validateHTTP(add func(string, ...any)) {
 	}
 	if h.MaxRedirects < 0 || h.MaxRedirects > 255 {
 		add("origins.http.max_redirects must be 0..=255")
+	}
+}
+
+func (c Config) validateS3(add func(string, ...any)) {
+	s := c.Origins.S3
+	if !s.Enabled {
+		return
+	}
+	if strings.TrimSpace(s.Bucket) == "" {
+		add("origins.s3.bucket must not be empty when origins.s3 is enabled")
+	}
+	if strings.TrimSpace(s.Region) == "" {
+		add("origins.s3.region must not be empty when origins.s3 is enabled")
+	}
+	if s.Endpoint != "" {
+		u, err := url.Parse(s.Endpoint)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			add("origins.s3.endpoint must be an http or https URL with a host")
+		} else if u.User != nil {
+			add("origins.s3.endpoint must not contain embedded credentials")
+		}
+	}
+	if (s.AccessKeyID == "") != (s.SecretAccessKey == "") {
+		add("origins.s3 requires both access_key_id and secret_access_key when signing is configured")
+	}
+	if s.TimeoutSecs <= 0 || s.ConnectTimeoutSecs <= 0 {
+		add("origins.s3 timeouts must be greater than zero")
+	}
+	if s.ConnectTimeoutSecs > s.TimeoutSecs {
+		add("origins.s3.connect_timeout_secs must not exceed timeout_secs")
 	}
 }
 
