@@ -11,7 +11,6 @@ import (
 	"image"
 	"image/color"
 	"image/draw"
-	"image/gif"
 	"image/jpeg"
 	"image/png"
 
@@ -158,7 +157,7 @@ func encode(w *bytes.Buffer, img *image.NRGBA, s spec.Spec) error {
 	case spec.PNG:
 		return png.Encode(w, img)
 	case spec.GIF:
-		return gif.Encode(w, img, nil)
+		return encodeGIF(w, img)
 	case spec.WebP:
 		// Lossless, as murklet writes it: its WebP encoder ignores quality.
 		opts, err := encoder.NewLosslessEncoderOptions(encoder.PresetDefault, 2) // effort 2: 2-5% larger than 6 on the corpus, ~2x faster, below murklet's size on all five files (docs/benchmarks.md)
