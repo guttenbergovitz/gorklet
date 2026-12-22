@@ -1,0 +1,27 @@
++++
+title = "Changelog"
+description = "Release history, with the reasons behind each change."
+weight = 7
++++
+
+The full changelog is [CHANGELOG.md](https://github.com/guttenbergovitz/gorklet/blob/develop/CHANGELOG.md)
+in the repository. The releases page has the notes for each tag and the binaries.
+
+## Recent releases
+
+| Version | Date | Headline |
+| --- | --- | --- |
+| 1.1.0 | 2026-12-22 | Public `pkg/gorklet` package for library use. Additive. |
+| 1.0.0 | 2026-12-22 | First stable release. Promises the HTTP API, configuration, cache layout and CLI. |
+| 0.1.9 | 2026-12-22 | Animated GIF resize (`animation_policy = "resize"`), with a frame cap. |
+| 0.1.8 | 2026-12-22 | Golden pixel tests on real CC0 photographs. |
+| 0.1.7 | 2026-12-22 | Faster JPEG encoding, with the AAN DCT. |
+| 0.1.6 | 2026-12-22 | 4:4:4 JPEG output, and exact transparent pixels for WebP. |
+
+Versions before 0.1.6 are in the changelog. Most of them are hardening: the limits, the origin
+guards, the cache durability and the audit findings.
+
+## Reading the changelog
+
+Each entry says whether a change is additive, a fix or a break. The 1.x promise is listed at the top
+of the 1.0.0 entry: what a major version would be needed for, and what is explicitly not promised.
