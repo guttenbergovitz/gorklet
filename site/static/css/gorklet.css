@@ -1,0 +1,38 @@
+/* gorklet overrides on top of the docs scheme. */
+
+/* Text labels on the theme switch need room; the scheme's toggles are fixed icon squares. */
+.theme-toggle {
+  width: auto;
+  height: auto;
+  padding: 0.3rem 0.65rem;
+  font-size: 0.85rem;
+}
+
+/* Cards are links: keep their text as designed, not as prose links. */
+.docs-prose a.docs-card,
+.docs-prose a.docs-card:hover {
+  color: inherit;
+  text-decoration: none;
+}
+.docs-card h3 {
+  color: var(--text-strong);
+}
+.docs-card__cta {
+  color: var(--accent-hover);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Buttons inside prose inherit the prose link colour; give them their own text colour. */
+.docs-prose a.button,
+.docs-prose a.button:hover {
+  text-decoration: none;
+}
+.docs-prose a.button-primary,
+.docs-prose a.button-primary:hover {
+  color: var(--on-accent);
+}
+.docs-prose a.button-secondary,
+.docs-prose a.button-secondary:hover {
+  color: var(--text-strong);
+}
