@@ -76,6 +76,8 @@ so one suite file works against both.
 (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`) when S3 keys are left empty.
 See [ADR 0004](docs/adr/0004-toml-configuration-and-secrets.md).
 
+The `[limits]` keys, their defaults and what each one bounds (including the animation cost and what the queue timeout does not cover) are in [docs/configuration.md](docs/configuration.md).
+
 ## Container
 
 Multi-arch image (`linux/amd64`, `linux/arm64`), static binary on
