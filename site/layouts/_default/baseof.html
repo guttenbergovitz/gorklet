@@ -5,9 +5,7 @@
 </head>
 <body>
   {{- partial "header.html" . -}}
-  <main id="content">
-    {{- block "main" . }}{{ end -}}
-  </main>
+  {{- block "layout" . }}{{ end -}}
   {{- partial "footer.html" . -}}
 </body>
 </html>

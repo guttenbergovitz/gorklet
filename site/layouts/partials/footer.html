@@ -1,3 +1,9 @@
-<footer class="site-footer">
-  <p>{{ .Site.Copyright }} Source and issues on <a href="{{ .Site.Params.repo }}" rel="noopener">GitHub</a>.</p>
+<footer class="docs-footer">
+  <span>gorklet v{{ .Site.Params.version }} · {{ .Site.Copyright }}</span>
+  <div class="ui-cluster u-gap-small">
+    <a class="ui-link" href="{{ .Site.Params.repo }}" rel="noopener">GitHub</a>
+    <a class="ui-link" href="{{ "getting-started/" | relURL }}">Getting started</a>
+    <a class="ui-link" href="{{ "guide/" | relURL }}">Guide</a>
+    <a class="ui-link" href="{{ "reference/" | relURL }}">Reference</a>
+  </div>
 </footer>

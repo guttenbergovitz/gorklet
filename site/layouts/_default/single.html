@@ -1,11 +1,39 @@
-{{ define "main" }}
-<article class="doc">
-  <nav class="crumbs" aria-label="Breadcrumb">
-    {{- range .Ancestors.Reverse }}{{ if .Title }}<a href="{{ .Permalink }}">{{ .Title }}</a> / {{ end }}{{- end -}}
-  </nav>
-  <h1>{{ .Title }}</h1>
-  {{ with .Description }}<p class="lede">{{ . }}</p>{{ end }}
-  {{ .Content }}
-  {{ with .NextInSection }}<p class="next">Next: <a href="{{ .Permalink }}">{{ .Title }}</a></p>{{ end }}
-</article>
+{{ define "layout" }}
+<div class="docs-shell">
+  {{ partial "sidebar.html" . }}
+  <main class="docs-main">
+    <article class="docs-prose">
+      <nav class="ui-breadcrumb" aria-label="Breadcrumb">
+        <a class="ui-link" href="{{ "/" | relURL }}">Docs</a>
+        {{- range .Ancestors.Reverse }}{{ if and .Title (not .IsHome) }} <span aria-hidden="true">/</span> <a class="ui-link" href="{{ .RelPermalink }}">{{ .Title }}</a>{{ end }}{{ end }}
+        <span aria-hidden="true">/</span> <span aria-current="page">{{ .Title }}</span>
+      </nav>
+      <h1>{{ .Title }}</h1>
+      {{ with .Description }}<p class="docs-lead">{{ . }}</p>{{ end }}
+      {{ .Content }}
+      {{ if or .PrevInSection .NextInSection }}
+      <nav class="docs-pager" aria-label="Page navigation">
+        {{ with .PrevInSection }}
+        <a class="docs-pager__link" href="{{ .RelPermalink }}">
+          <span class="docs-pager__label">← Previous</span>
+          <span class="docs-pager__title">{{ .Title }}</span>
+        </a>
+        {{ end }}
+        {{ with .NextInSection }}
+        <a class="docs-pager__link docs-pager__link--next" href="{{ .RelPermalink }}">
+          <span class="docs-pager__label">Next →</span>
+          <span class="docs-pager__title">{{ .Title }}</span>
+        </a>
+        {{ end }}
+      </nav>
+      {{ end }}
+    </article>
+  </main>
+  {{ with .TableOfContents }}
+  <aside class="docs-toc" aria-label="On this page">
+    <p class="docs-toc__title">On this page</p>
+    {{ . }}
+  </aside>
+  {{ end }}
+</div>
 {{ end }}

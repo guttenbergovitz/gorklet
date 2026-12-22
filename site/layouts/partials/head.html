@@ -1,6 +1,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
 <title>{{ if .IsHome }}{{ .Site.Title }}{{ else }}{{ .Title }} · {{ .Site.Title }}{{ end }}</title>
 <meta name="description" content="{{ with .Description }}{{ . }}{{ else }}{{ .Site.Params.description }}{{ end }}">
-<link rel="canonical" href="{{ .Permalink }}">
-<link rel="stylesheet" href="{{ "css/site.css" | relURL }}">
+<link rel="stylesheet" href="{{ "css/docs.css" | relURL }}">
+<link rel="stylesheet" href="{{ "css/components.css" | relURL }}">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('gorklet-docs-theme')||'royal'}catch{document.documentElement.dataset.theme='royal'}</script>
+<script src="{{ "js/docs.js" | relURL }}" defer></script>

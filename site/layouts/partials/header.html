@@ -1,9 +1,19 @@
-<header class="site-header">
-  <a class="brand" href="{{ "/" | relURL }}">gorklet</a>
-  <nav aria-label="Main">
+<header class="docs-topbar">
+  <a class="brand" href="{{ "/" | relURL }}">
+    <span><strong>gorklet</strong><small>Documentation</small></span>
+  </a>
+  <nav class="docs-topbar__nav" aria-label="Primary sections">
     {{- range .Site.Menus.main }}
-      <a href="{{ .URL | relURL }}"{{ if $.IsMenuCurrent "main" . }} aria-current="page"{{ end }}>{{ .Name }}</a>
+    <a class="docs-topbar__link" href="{{ .URL | relURL }}"{{ if $.IsMenuCurrent "main" . }} aria-current="page"{{ end }}>{{ .Name }}</a>
     {{- end }}
-    <a href="{{ .Site.Params.repo }}" rel="noopener">GitHub</a>
   </nav>
+  <div class="docs-topbar__tools">
+    <span class="badge docs-topbar__version">v{{ .Site.Params.version }}</span>
+    <button type="button" class="button button-secondary docs-menu-btn" data-docs-menu aria-expanded="false" aria-label="Toggle navigation">Menu</button>
+    <span class="theme-controls" role="group" aria-label="Colour theme">
+      <button type="button" class="theme-toggle" data-theme-choice="royal" aria-pressed="true" title="Royal theme">Royal</button>
+      <button type="button" class="theme-toggle" data-theme-choice="dark" aria-pressed="false" title="Dark theme">Dark</button>
+      <button type="button" class="theme-toggle" data-theme-choice="light" aria-pressed="false" title="Light theme">Light</button>
+    </span>
+  </div>
 </header>
