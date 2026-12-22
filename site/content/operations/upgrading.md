@@ -43,7 +43,7 @@ Changing `animation_policy` clears the cache once too. See [caching](/guide/cach
 
    ```bash
    docker run --rm -v "$PWD/gorklet.toml:/etc/gorklet/gorklet.toml:ro" \
-     ghcr.io/guttenbergovitz/gorklet:1.3.2 -config /etc/gorklet/gorklet.toml -check
+     ghcr.io/guttenbergovitz/gorklet:1.4.0 -config /etc/gorklet/gorklet.toml -check
    ```
 
    Unknown keys and out-of-range values fail here, with the key named.
@@ -55,6 +55,15 @@ Changing `animation_policy` clears the cache once too. See [caching](/guide/cach
 
 These are the releases where what you see in production can change. Read them before you roll
 forward from 1.1.x.
+
+- **1.4.0: allowlisted hosts need a port to leave 80 and 443.** `allowed_hosts` entries now admit
+  only the default ports. An origin on another port needs `host:port` in the list, or its requests get
+  `403`. Check this before you upgrade.
+- **1.4.0: passthrough honours transforms.** Under `animation_policy = "passthrough"` only a bare
+  request returns the animation unchanged. A request with a preset, a watermark or a transform gets a
+  transformed result.
+- **1.4.0: `/metrics` can require a token.** Set `metrics_token` and configure your scraper's bearer
+  token. Without it the endpoint stays open, and a warning appears at startup on a non-loopback bind.
 
 - **1.2.2: `-check` is read-only.** It validates the config and exits, and no longer clears the
   cache. Run it against a live cache as often as you like.

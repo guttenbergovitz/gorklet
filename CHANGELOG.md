@@ -7,6 +7,39 @@ All notable changes to this project are documented here. The format follows
 Before 1.0.0, minor versions may change configuration and behaviour. Parity with
 murklet is the compatibility target, and every known difference is listed in PLAN.md.
 
+## [1.4.0] - 2026-12-22
+
+### Added
+
+- `metrics_token` (or `GORKLET_METRICS_TOKEN`): requires `Authorization: Bearer` on `GET /metrics`.
+  Unset keeps the endpoint open. A warning is logged at startup when it is open on a non-loopback bind.
+- `pkg/gorklet`: `Limits.MaxDecodedBytes`, and `checkAnimationCost`, so the library refuses the same
+  animations the server does.
+- A contract test: every query key the code accepts must appear in `contracts/openapi.yaml`.
+
+### Changed
+
+- **Behaviour change, deliberate (see PLAN.md).** Under `animation_policy = "passthrough"` only a bare
+  request returns the animation unchanged. A request with a preset, a transform parameter other than `f`,
+  or a watermark is transformed.
+- **Behaviour change, deliberate (see PLAN.md).** `allowed_hosts` entries admit only ports 80 and 443
+  unless the entry names a port (`host:port`). Check your config before upgrading.
+- `transform_deadline_secs` is set once per transform, when it takes its slot, and is checked before
+  decoding and before rendering each image or frame. It is bounded to 86400.
+- The idle, write and shutdown timeouts follow the transform deadline. Shutdown waits for the deadline
+  plus 5 seconds, and logs a failed shutdown.
+- `max_target_dimension` of the origin applies to derived output axes too.
+- The OpenAPI contract covers every accepted query parameter, with its ranges and aliases.
+
+### Fixed
+
+- WebP output with an axis above 16383 is refused with 413 before encoding. It was a 500.
+- A dangling `cache.dir` symlink into the origin root is refused. It previously passed the overlap check.
+- Orphaned `.tmp-*` files from a crash are removed at startup.
+- The SSRF guard refuses the deprecated 6to4 relay (`192.88.99.0/24`) and site-local (`fec0::/10`) ranges.
+- Cleanup tokens are compared as fixed-length digests, so the token length does not leak.
+- The refusal-to-status mapping is shared by the server and the golden tests, so they cannot disagree.
+
 ## [1.3.3] - 2026-12-22
 
 ### Changed
@@ -321,6 +354,7 @@ First release. A Go implementation of murklet's HTTP contract and cache layout.
 - Resampling is scalar Go without SIMD, so it is slower than murklet's SIMD resize.
 - Animated resize is not implemented (murklet does not implement it either; see ADR 0001).
 
+[1.4.0]: https://github.com/guttenbergovitz/gorklet/compare/v1.3.3...v1.4.0
 [1.3.3]: https://github.com/guttenbergovitz/gorklet/compare/v1.3.2...v1.3.3
 [1.3.2]: https://github.com/guttenbergovitz/gorklet/compare/v1.3.1...v1.3.2
 [1.3.1]: https://github.com/guttenbergovitz/gorklet/compare/v1.3.0...v1.3.1
