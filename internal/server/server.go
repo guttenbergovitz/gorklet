@@ -97,6 +97,10 @@ func build(cfg config.Config, mutate bool) (*Server, error) {
 			return nil, err
 		}
 		c = fs.WithRetention(retention(cfg.Cache))
+		// Startup, before any request: no write is in flight, so leftovers are safe to remove.
+		if err = c.RemoveOrphanTemps(time.Now()); err != nil {
+			return nil, err
+		}
 		// The animation policy is part of the marker: switching it changes the bytes
 		// produced for animated GIFs under an unchanged key, so the cache is cleared.
 		var removed int64
