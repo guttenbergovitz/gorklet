@@ -11,5 +11,6 @@ Decisions for gorklet, a Go implementation of murklet (see ../../PLAN.md).
 | [0005](0005-prometheus-without-client-library.md) | Prometheus metrics without client_golang | Accepted |
 | [0006](0006-cache-versioning.md) | Cache identity and implementation versioning | Accepted |
 | [0007](0007-animated-resize.md) | Animated GIF and WebP resizing is a post-parity extension, GIF first | Accepted (GIF phase) |
+| [0008](0008-public-transform-package.md) | A small public package for transforms, without the server | Accepted (additive step) |
 
 New decisions start from [0000-template.md](0000-template.md). Number them in order; change status rather than deleting a record.
