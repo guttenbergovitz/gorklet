@@ -174,7 +174,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /cache/cleanup", s.cleanup)
 	mux.HandleFunc("POST /cache/purge", s.purge)
 	if s.cfg.Server.MetricsEnabled {
-		mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, _ *http.Request) {
+		mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, r *http.Request) {
+			if !s.metricsAuthorized(r) {
+				w.Header().Set("WWW-Authenticate", `Bearer realm="metrics"`)
+				http.Error(w, "metrics token required", http.StatusUnauthorized)
+				return
+			}
 			w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 			s.metrics.Write(w)
 		})
@@ -563,6 +568,24 @@ func (s *Server) sweepOnce() {
 }
 
 // cleanupAuthorized checks the shared cleanup token. Without a configured token
+// metricsAuthorized accepts every request when no metrics_token is configured, and
+// otherwise requires "Authorization: Bearer <metrics_token>".
+func (s *Server) metricsAuthorized(r *http.Request) bool {
+	tok := s.cfg.Server.MetricsToken
+	if tok == "" {
+		return true
+	}
+	const prefix = "Bearer "
+	got := r.Header.Get("Authorization")
+	if !strings.HasPrefix(got, prefix) {
+		got = ""
+	} else {
+		got = strings.TrimPrefix(got, prefix)
+	}
+	a, b := sha256.Sum256([]byte(tok)), sha256.Sum256([]byte(got))
+	return subtle.ConstantTimeCompare(a[:], b[:]) == 1
+}
+
 // the endpoints are closed, as in murklet.
 func (s *Server) cleanupAuthorized(r *http.Request) bool {
 	tok := s.cfg.Server.CleanupToken

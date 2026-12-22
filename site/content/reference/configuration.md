@@ -25,6 +25,7 @@ empty. See [ADR 0004](/reference/decisions/).
 | `metrics_enabled` | `true` | Serves `GET /metrics`. Off in the container image. |
 | `log_format` | `"pretty"` | `"pretty"` or `"json"`. |
 | `signing_secret` | unset | HMAC secret for `sig`. Prefer `GORKLET_SIGNING_SECRET`. |
+| `metrics_token` | unset | Bearer token required on `GET /metrics`. Prefer `GORKLET_METRICS_TOKEN`. Unset leaves `/metrics` open; the server logs a warning at startup when it is open on a non-loopback bind. |
 | `cleanup_token` | unset | Token for the cache endpoints. Prefer `GORKLET_CLEANUP_TOKEN`. Unset means the endpoints are closed. |
 
 ## [cache]

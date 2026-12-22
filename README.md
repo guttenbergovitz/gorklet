@@ -49,7 +49,7 @@ The short version of the reference:
 | Formats in | JPEG, PNG, GIF, WebP. Animations follow `animation_policy`; frame-by-frame resize is for GIF output |
 | Presets | `preset=<name>` from `[presets.<name>]`; an origin can accept only presets (`presets_only`), which suits public hosting |
 | Config | `gorklet.toml`, strict: unknown keys are errors |
-| Secrets | `GORKLET_SIGNING_SECRET`, `GORKLET_CLEANUP_TOKEN`, `AWS_*` |
+| Secrets | `GORKLET_SIGNING_SECRET`, `GORKLET_CLEANUP_TOKEN`, `GORKLET_METRICS_TOKEN`, `AWS_*` |
 
 The contract is in [`contracts/openapi.yaml`](contracts/openapi.yaml).
 
