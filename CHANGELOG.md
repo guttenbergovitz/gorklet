@@ -7,6 +7,13 @@ All notable changes to this project are documented here. The format follows
 Before 1.0.0, minor versions may change configuration and behaviour. Parity with
 murklet is the compatibility target, and every known difference is listed in PLAN.md.
 
+## [1.1.2] - 2026-12-22
+
+### Changed
+
+- Documentation site uses the seder docs scheme: the same stylesheets, fonts, themes (royal, dark, light) and layout structure. The previous site had almost no styling.
+- README links to the documentation site near the top.
+
 ## [1.1.1] - 2026-12-22
 
 ### Changed
@@ -243,6 +250,7 @@ First release. A Go implementation of murklet's HTTP contract and cache layout.
 - Resampling is scalar Go without SIMD, so it is slower than murklet's SIMD resize.
 - Animated resize is not implemented (murklet does not implement it either; see ADR 0001).
 
+[1.1.2]: https://github.com/guttenbergovitz/gorklet/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/guttenbergovitz/gorklet/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/guttenbergovitz/gorklet/releases/tag/v1.1.0
 [1.0.0]: https://github.com/guttenbergovitz/gorklet/releases/tag/v1.0.0
