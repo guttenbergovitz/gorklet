@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed
+Accepted for phase 1 (GIF). Phase 2 (WebP) is open.
 
 ## Context
 
@@ -26,6 +26,7 @@ Proposed
 
 - Easier: GIF animation resize needs no new dependency and uses code that already exists (GIF encoder, palette quantiser, FIR resize).
 - Harder: GIF quantisation is lossy. Output will not match any reference byte for byte. Visual quality is measured with PSNR per frame, not byte equality.
-- Deviation from murklet: a new policy value and new limits. Recorded in PLAN.md when implemented, and in beads `gork-v29`.
+- Deviation from murklet: a new policy value and new limits. Recorded in PLAN.md ("Animated GIF resize").
+- Measured cost (phase 1): 30 frames of 800x500 resized to 400 px take 3.6 s on synthetic full-colour content. Default cap of 100 frames is therefore a worst case of about 12 s per request at that size, with no timeout. Lowering the default or adding a transform timeout is a follow-up decision.
 - Risk: animated inputs with many frames multiply CPU time. Time per request must be bounded (the transform timeout is currently absent by design, PLAN.md); this decision does not add one, and that needs its own review.
 - WebP phase: an encoder that writes animation, without cgo, is not available today. Phase 2 cannot start until an encoder option is chosen (new dependency with a justification, or limit WebP animation to passthrough).
