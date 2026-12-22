@@ -11,6 +11,7 @@ import (
 	"image"
 	"log/slog"
 	"net/http"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -81,6 +82,11 @@ func build(cfg config.Config, mutate bool) (*Server, error) {
 			ConnectTimeout: time.Duration(h.ConnectTimeoutSecs) * time.Second,
 			MaxRedirects:   h.MaxRedirects,
 		})
+	}
+	if cfg.Origins.Local.Enabled {
+		if err = checkCacheDirOverlap(cfg.Cache.Dir, cfg.Origins.Local.Root); err != nil {
+			return nil, err
+		}
 	}
 	var c *cache.FS
 	if mutate {
@@ -765,4 +771,60 @@ func limitsOf(l config.Limits) transform.Limits {
 		MaxPixels:          l.MaxDecodedPixels,
 		MaxTargetDimension: l.MaxTargetDimension,
 	}
+}
+
+// checkCacheDirOverlap refuses a cache directory that is the origin root, inside
+// it, or above it. Cleanup deletes every two-hex-digit directory under cache.dir,
+// so an overlap would delete source files. Symlinks are resolved on both sides.
+func checkCacheDirOverlap(cacheDir, originRoot string) error {
+	root, err := filepath.EvalSymlinks(originRoot)
+	if err != nil {
+		return fmt.Errorf("origin root: %w", err)
+	}
+	cache, err := resolveExisting(cacheDir)
+	if err != nil {
+		return fmt.Errorf("cache.dir: %w", err)
+	}
+	if within(cache, root) || within(root, cache) {
+		return fmt.Errorf("cache.dir %q overlaps the local origin root %q; use a separate directory", cacheDir, originRoot)
+	}
+	return nil
+}
+
+// resolveExisting resolves symlinks in the longest existing prefix of p, so a
+// cache directory that does not exist yet is still compared by its real location.
+func resolveExisting(p string) (string, error) {
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return "", err
+	}
+	var rest []string
+	for cur := abs; ; {
+		if real, err := filepath.EvalSymlinks(cur); err == nil {
+			return filepath.Join(append([]string{real}, reverse(rest)...)...), nil
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return abs, nil
+		}
+		rest = append(rest, filepath.Base(cur))
+		cur = parent
+	}
+}
+
+func reverse(s []string) []string {
+	out := make([]string, len(s))
+	for i, v := range s {
+		out[len(s)-1-i] = v
+	}
+	return out
+}
+
+// within reports whether p is base or lies under it.
+func within(p, base string) bool {
+	rel, err := filepath.Rel(base, p)
+	if err != nil {
+		return false
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
