@@ -45,6 +45,9 @@ type Plan struct {
 	// Transformed reports whether the request changes the image: a preset, a transform
 	// parameter other than f, or a watermark (including the origin's default).
 	Transformed bool
+	// MaxTarget is the largest output axis this origin allows: the global cap, or the
+	// origin's max_target_dimension when that is lower. Transforms check derived axes against it.
+	MaxTarget int
 	// FormatRequested reports whether f was given. Under passthrough the server
 	// compares it with the source's animated format.
 	FormatRequested bool
@@ -114,6 +117,7 @@ func Resolve(cfg config.Config, q url.Values, accept string) (Plan, error) {
 	}
 
 	maxDim := effectiveMaxDimension(cfg, pol)
+	p.MaxTarget = maxDim
 	base := spec.Default()
 	presetDPR := 100
 	if preset != "" {

@@ -318,7 +318,7 @@ func (s *Server) produce(ctx context.Context, p plan.Plan) (*rendition, error) {
 	}
 	defer releaseTransform()
 	// One deadline for the whole transform, counted from the moment the slot is held.
-	lim := s.transformLimits()
+	lim := s.transformLimits(p)
 
 	// Passthrough returns a bare request's animation unchanged, as murklet does. A
 	// request that transforms the image is honoured: it goes through the normal path.
@@ -761,8 +761,9 @@ func isBusy(err error) bool {
 
 // limitsOf maps the configured source and output bounds onto the transform package.
 // transformLimits returns the limits for one transform, with its run-time deadline.
-func (s *Server) transformLimits() transform.Limits {
+func (s *Server) transformLimits(p plan.Plan) transform.Limits {
 	l := limitsOf(s.cfg.Limits)
+	l.MaxTargetDimension = p.MaxTarget
 	l.Deadline = time.Now().Add(time.Duration(s.cfg.Limits.TransformDeadlineSecs) * time.Second)
 	return l
 }
