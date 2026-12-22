@@ -80,7 +80,7 @@ func Transform(src []byte, query string, lim Limits) (Result, error) {
 	if s.Watermark != nil {
 		return Result{}, ErrWatermarkUnsupported
 	}
-	tl := transform.Limits{MaxSourceDimension: lim.MaxSourceDimension, MaxPixels: lim.MaxPixels}
+	tl := transform.Limits{MaxSourceDimension: lim.MaxSourceDimension, MaxPixels: lim.MaxPixels, MaxTargetDimension: lim.MaxTargetDimension}
 
 	var res transform.Result
 	// Guard the header before anything allocates from it, animations included:

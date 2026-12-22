@@ -739,5 +739,6 @@ func limitsOf(l config.Limits) transform.Limits {
 	return transform.Limits{
 		MaxSourceDimension: l.MaxSourceDimension,
 		MaxPixels:          l.MaxDecodedPixels,
+		MaxTargetDimension: l.MaxTargetDimension,
 	}
 }
