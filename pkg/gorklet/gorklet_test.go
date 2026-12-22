@@ -1,0 +1,109 @@
+package gorklet
+
+import (
+	"bytes"
+	"errors"
+	"image"
+	"image/color"
+	"image/gif"
+	"image/png"
+	"testing"
+)
+
+func testPNG(t *testing.T, w, h int) []byte {
+	t.Helper()
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			img.Set(x, y, color.NRGBA{R: uint8(x), G: uint8(y), B: 90, A: 255})
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func testGIF(t *testing.T, frames int) []byte {
+	t.Helper()
+	var g gif.GIF
+	for i := 0; i < frames; i++ {
+		p := image.NewPaletted(image.Rect(0, 0, 40, 20), color.Palette{color.Black, color.White})
+		for j := range p.Pix {
+			p.Pix[j] = uint8(i % 2)
+		}
+		g.Image = append(g.Image, p)
+		g.Delay = append(g.Delay, 10)
+	}
+	var buf bytes.Buffer
+	if err := gif.EncodeAll(&buf, &g); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestTransformResizesStill(t *testing.T) {
+	res, err := Transform(testPNG(t, 40, 20), "w=10&f=png", DefaultLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Format != "png" || res.Width != 10 || res.Height != 5 {
+		t.Fatalf("got %s %dx%d, want png 10x5", res.Format, res.Width, res.Height)
+	}
+}
+
+func TestTransformRequiresFormat(t *testing.T) {
+	if _, err := Transform(testPNG(t, 4, 4), "w=2", DefaultLimits()); !errors.Is(err, ErrInvalidQuery) {
+		t.Fatalf("err = %v, want ErrInvalidQuery", err)
+	}
+}
+
+func TestTransformRefusesWatermark(t *testing.T) {
+	_, err := Transform(testPNG(t, 4, 4), "f=png&wm=logo", DefaultLimits())
+	if !errors.Is(err, ErrWatermarkUnsupported) {
+		t.Fatalf("err = %v, want ErrWatermarkUnsupported", err)
+	}
+}
+
+func TestTransformRejectsCorruptSource(t *testing.T) {
+	if _, err := Transform([]byte("nope"), "f=png", DefaultLimits()); !errors.Is(err, ErrUnsupportedMedia) {
+		t.Fatalf("err = %v, want ErrUnsupportedMedia", err)
+	}
+}
+
+func TestTransformEnforcesSourceLimit(t *testing.T) {
+	lim := DefaultLimits()
+	lim.MaxSourceDimension = 10
+	if _, err := Transform(testPNG(t, 40, 20), "f=png", lim); !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("err = %v, want ErrTooLarge", err)
+	}
+}
+
+func TestTransformAnimatedGIFKeepsFrames(t *testing.T) {
+	res, err := Transform(testGIF(t, 3), "w=10&f=gif", DefaultLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := gif.DecodeAll(bytes.NewReader(res.Bytes))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(g.Image) != 3 {
+		t.Fatalf("frames = %d, want 3", len(g.Image))
+	}
+}
+
+func TestTransformAnimatedGIFFrameLimit(t *testing.T) {
+	lim := DefaultLimits()
+	lim.MaxAnimationFrames = 2
+	if _, err := Transform(testGIF(t, 3), "w=10&f=gif", lim); !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("err = %v, want ErrTooLarge", err)
+	}
+}
+
+func TestTransformZeroLimitsRefused(t *testing.T) {
+	if _, err := Transform(testPNG(t, 4, 4), "f=png", Limits{}); err == nil {
+		t.Fatal("zero limits must be refused")
+	}
+}
