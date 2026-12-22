@@ -1,0 +1,42 @@
+baseURL = "https://guttenbergovitz.github.io/gorklet/"
+title = "gorklet"
+languageCode = "en-GB"
+defaultContentLanguage = "en"
+enableRobotsTXT = true
+copyright = "MIT licence. Krzysztof Krzyś."
+
+[params]
+  description = "gorklet is an image proxy in Go. It resizes, crops, filters, watermarks and re-encodes images on request, with per-origin policies, a disk cache and sensible limits."
+  repo = "https://github.com/guttenbergovitz/gorklet"
+
+[markup.goldmark.renderer]
+  unsafe = false
+
+[markup.highlight]
+  noClasses = true
+  style = "github"
+
+[[menus.main]]
+  name = "Getting started"
+  pageRef = "/getting-started"
+  weight = 10
+
+[[menus.main]]
+  name = "Guide"
+  pageRef = "/guide"
+  weight = 20
+
+[[menus.main]]
+  name = "Operations"
+  pageRef = "/operations"
+  weight = 30
+
+[[menus.main]]
+  name = "Library"
+  pageRef = "/library"
+  weight = 40
+
+[[menus.main]]
+  name = "Reference"
+  pageRef = "/reference"
+  weight = 50

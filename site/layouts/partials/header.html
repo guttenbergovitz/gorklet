@@ -1,0 +1,9 @@
+<header class="site-header">
+  <a class="brand" href="{{ "/" | relURL }}">gorklet</a>
+  <nav aria-label="Main">
+    {{- range .Site.Menus.main }}
+      <a href="{{ .URL | relURL }}"{{ if $.IsMenuCurrent "main" . }} aria-current="page"{{ end }}>{{ .Name }}</a>
+    {{- end }}
+    <a href="{{ .Site.Params.repo }}" rel="noopener">GitHub</a>
+  </nav>
+</header>
