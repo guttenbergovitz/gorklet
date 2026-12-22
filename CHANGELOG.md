@@ -7,6 +7,16 @@ All notable changes to this project are documented here. The format follows
 Before 1.0.0, minor versions may change configuration and behaviour. Parity with
 murklet is the compatibility target, and every known difference is listed in PLAN.md.
 
+## [0.1.8] - 2026-12-22
+
+### Added
+
+- Golden pixel tests on five CC0 photographs (`internal/transform/testdata/photos`, attribution in `ATTRIBUTION.md`).
+
+### Documentation
+
+- PLAN.md: JPEG decoder difference vs murklet (zune-jpeg vs Go stdlib) measured and accepted: 35–37 dB on dense detail at full resolution, 48–51 dB at 120–200 px.
+
 ## [0.1.7] - 2026-12-22
 
 ### Changed
@@ -173,6 +183,7 @@ First release. A Go implementation of murklet's HTTP contract and cache layout.
 - Resampling is scalar Go without SIMD, so it is slower than murklet's SIMD resize.
 - Animated resize is not implemented (murklet does not implement it either; see ADR 0001).
 
+[0.1.8]: https://github.com/guttenbergovitz/gorklet/releases/tag/v0.1.8
 [0.1.7]: https://github.com/guttenbergovitz/gorklet/releases/tag/v0.1.7
 [0.1.6]: https://github.com/guttenbergovitz/gorklet/releases/tag/v0.1.6
 [0.1.5]: https://github.com/guttenbergovitz/gorklet/releases/tag/v0.1.5
