@@ -1,13 +1,5 @@
 /* gorklet overrides on top of the docs scheme. */
 
-/* Text labels on the theme switch need room; the scheme's toggles are fixed icon squares. */
-.theme-toggle {
-  width: auto;
-  height: auto;
-  padding: 0.3rem 0.65rem;
-  font-size: 0.85rem;
-}
-
 /* Cards are links: keep their text as designed, not as prose links. */
 .docs-prose a.docs-card,
 .docs-prose a.docs-card:hover {
