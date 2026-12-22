@@ -31,6 +31,10 @@ var (
 type Limits struct {
 	MaxSourceDimension int   // per axis, as murklet's max_source_dimension
 	MaxPixels          int64 // source pixels (decompression-bomb guard) and output pixels
+	// MaxTargetDimension caps each output axis of a request that resizes, including
+	// an axis that follows the aspect ratio. Zero means no cap. Unresized originals
+	// are not capped.
+	MaxTargetDimension int
 }
 
 // Decode reads the header first, so an oversized image is refused before its pixels
@@ -111,6 +115,10 @@ func render(src *image.NRGBA, s spec.Spec, wm *image.NRGBA, lim Limits) (*image.
 	// The aspect-ratio side is not bounded by the request, so the output size is
 	// checked before any output pixel memory is allocated.
 	if int64(p.OutW)*int64(p.OutH) > lim.MaxPixels {
+		return nil, "", ErrTooManyPixels
+	}
+	if resizes := s.W > 0 || s.H > 0; resizes && lim.MaxTargetDimension > 0 &&
+		(p.OutW > lim.MaxTargetDimension || p.OutH > lim.MaxTargetDimension) {
 		return nil, "", ErrTooManyPixels
 	}
 	if p.Crop != nil {
