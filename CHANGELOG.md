@@ -7,6 +7,23 @@ All notable changes to this project are documented here. The format follows
 Before 1.0.0, minor versions may change configuration and behaviour. Parity with
 murklet is the compatibility target, and every known difference is listed in PLAN.md.
 
+## [0.1.5] - 2026-12-22
+
+### Fixed
+
+- Lossless WebP keeps the RGB under fully transparent pixels (libwebp `exact` encoding), as murklet
+  does. Before, some of those colours were rewritten, so decoded WebP differed from murklet.
+
+### Changed
+
+- `tools/compat` (developer tool) now enforces PSNR bars on decoded outputs: 40 dB for lossless,
+  30 dB for lossy. Earlier compat runs checked dimensions and error bodies only.
+
+### Known differences
+
+- JPEG output uses 4:2:0 chroma subsampling (Go standard library); murklet uses 4:4:4. Accepted; see
+  PLAN.md.
+
 ## [0.1.4] - 2026-12-22
 
 ### Added
@@ -125,6 +142,7 @@ First release. A Go implementation of murklet's HTTP contract and cache layout.
 - Resampling is scalar Go without SIMD, so it is slower than murklet's SIMD resize.
 - Animated resize is not implemented (murklet does not implement it either; see ADR 0001).
 
+[0.1.5]: https://github.com/guttenbergovitz/gorklet/releases/tag/v0.1.5
 [0.1.4]: https://github.com/guttenbergovitz/gorklet/releases/tag/v0.1.4
 [0.1.3]: https://github.com/guttenbergovitz/gorklet/releases/tag/v0.1.3
 [0.1.2]: https://github.com/guttenbergovitz/gorklet/releases/tag/v0.1.2

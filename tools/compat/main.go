@@ -22,6 +22,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -114,6 +115,8 @@ func main() {
 	a := flag.String("a", "", "reference server (murklet)")
 	b := flag.String("b", "", "server under test (gorklet)")
 	qf := flag.String("q", "", "file with queries, one per line")
+	minPSNR := flag.Float64("min-psnr", 40, "report DIFF when a lossless output pair has PSNR below this (dB); +Inf means identical")
+	minPSNRLossy := flag.Float64("min-psnr-lossy", 30, "same for lossy outputs (JPEG, AVIF, or no f: JPEG by default)")
 	flag.Parse()
 
 	f, err := os.Open(*qf)
@@ -167,7 +170,15 @@ func main() {
 		}
 		detail := ""
 		if len(issues) == 0 && ra.img != nil && rb.img != nil {
-			detail = fmt.Sprintf("PSNR=%.2f", psnr(ra.img, rb.img))
+			p := psnr(ra.img, rb.img)
+			detail = fmt.Sprintf("PSNR=%.2f", p)
+			bar := *minPSNR
+			if lossyOutput(q) {
+				bar = *minPSNRLossy
+			}
+			if p < bar {
+				issues = append(issues, fmt.Sprintf("PSNR below %.1f dB", bar))
+			}
 		}
 		mark := "OK  "
 		if len(issues) > 0 {
@@ -181,4 +192,18 @@ func main() {
 	if bad > 0 {
 		os.Exit(1)
 	}
+}
+
+// lossyOutput reports whether the query's output format is lossy. Without f the
+// format is JPEG unless negotiated, so it counts as lossy.
+func lossyOutput(q string) bool {
+	vals, err := url.ParseQuery(q)
+	if err != nil {
+		return true
+	}
+	switch strings.ToLower(vals.Get("f")) {
+	case "png", "webp", "gif":
+		return false
+	}
+	return true
 }

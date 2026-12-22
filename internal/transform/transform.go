@@ -160,6 +160,9 @@ func encode(w *bytes.Buffer, img *image.NRGBA, s spec.Spec) error {
 		if err != nil {
 			return fmt.Errorf("webp options: %w", err)
 		}
+		// Exact keeps the RGB under fully transparent pixels, as image-webp does.
+		// Without it libwebp rewrites them, which changes the decoded bytes.
+		opts.Exact = 1
 		return webp.Encode(w, img, opts)
 	case spec.AVIF:
 		return avif.Encode(w, img, avif.EncodeOptions{Quality: s.Q, Speed: 6})
