@@ -147,8 +147,10 @@ func applyDPR(px, hundredths, maxDim int) (int, error) {
 // queryAliases maps murklet's query-string aliases to their canonical keys. The
 // same aliases exist in murklet's serde definitions.
 var queryAliases = map[string][]string{
-	"tint": {"mono", "monochrome"},
-	"wm":   {"watermark"},
+	"tint":      {"mono", "monochrome"},
+	"wm":        {"watermark"},
+	"grayscale": {"greyscale"},
+	"invert":    {"negative"},
 }
 
 // canonicalAliases returns q with aliases rewritten to canonical keys. Giving a
