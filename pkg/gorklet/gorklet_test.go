@@ -107,3 +107,12 @@ func TestTransformZeroLimitsRefused(t *testing.T) {
 		t.Fatal("zero limits must be refused")
 	}
 }
+
+func TestTransformAnimatedGIFRefusesHugeLogicalScreen(t *testing.T) {
+	src := testGIF(t, 2)
+	// Logical screen width and height, little-endian, at bytes 6..9: 65535 x 65535.
+	src[6], src[7], src[8], src[9] = 0xff, 0xff, 0xff, 0xff
+	if _, err := Transform(src, "w=10&f=gif", DefaultLimits()); !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("err = %v, want ErrTooLarge", err)
+	}
+}
