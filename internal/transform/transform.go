@@ -49,6 +49,9 @@ type Limits struct {
 // are allocated. The result is upright: EXIF orientation is applied for JPEG, PNG and
 // WebP sources, as murklet does.
 func Decode(src []byte, lim Limits) (*image.NRGBA, error) {
+	if !lim.Deadline.IsZero() && time.Now().After(lim.Deadline) {
+		return nil, ErrDeadline
+	}
 	if err := GuardHeader(src, lim); err != nil {
 		return nil, err
 	}

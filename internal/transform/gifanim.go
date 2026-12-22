@@ -72,6 +72,11 @@ func ForEachGIFFrame(src []byte, maxFrames int, fn func(i int, canvas *image.NRG
 // on its own, as the still encoder does; the frames are full-canvas, so disposal is
 // "none" on output. Output size comes from the first frame and is the same for all.
 func ProcessAnimatedGIF(src []byte, s spec.Spec, wm *image.NRGBA, lim Limits, maxFrames int) (Result, error) {
+	// Guard the header here too, so the function is safe on its own and not only
+	// because its callers guard first.
+	if err := GuardHeader(src, lim); err != nil {
+		return Result{}, err
+	}
 	out := &gif.GIF{}
 	var filter string
 	var w, h int
