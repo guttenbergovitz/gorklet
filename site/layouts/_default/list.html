@@ -1,17 +1,22 @@
-{{ define "main" }}
-<article class="doc">
-  <nav class="crumbs" aria-label="Breadcrumb">
-    {{- range .Ancestors.Reverse }}{{ if .Title }}<a href="{{ .Permalink }}">{{ .Title }}</a> / {{ end }}{{- end -}}
-  </nav>
-  <h1>{{ .Title }}</h1>
-  {{ with .Description }}<p class="lede">{{ . }}</p>{{ end }}
-  {{ .Content }}
-  {{ with .Pages.ByWeight }}
-  <ul class="section-list">
-    {{- range . }}
-    <li><a href="{{ .Permalink }}">{{ .Title }}</a>{{ with .Description }} · <span>{{ . }}</span>{{ end }}</li>
-    {{- end }}
-  </ul>
-  {{ end }}
-</article>
+{{ define "layout" }}
+<div class="docs-shell">
+  {{ partial "sidebar.html" . }}
+  <main class="docs-main">
+    <article class="docs-prose ui-stack">
+      <p class="eyebrow">Section</p>
+      <h1>{{ .Title }}</h1>
+      {{ with .Description }}<p class="docs-lead">{{ . }}</p>{{ end }}
+      {{ .Content }}
+      <div class="docs-card-grid docs-card-grid--two">
+        {{- range .Pages.ByWeight }}
+        <a class="docs-card" href="{{ .RelPermalink }}">
+          <h3>{{ .Title }}</h3>
+          {{ with .Description }}<p>{{ . }}</p>{{ end }}
+          <span class="docs-card__cta">Read →</span>
+        </a>
+        {{- end }}
+      </div>
+    </article>
+  </main>
+</div>
 {{ end }}
