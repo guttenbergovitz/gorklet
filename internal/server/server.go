@@ -317,6 +317,8 @@ func (s *Server) produce(ctx context.Context, p plan.Plan) (*rendition, error) {
 		return nil, err
 	}
 	defer releaseTransform()
+	// One deadline for the whole transform, counted from the moment the slot is held.
+	lim := s.transformLimits()
 
 	if s.cfg.Limits.AnimationPolicy == config.AnimationPassthrough {
 		if err = transform.GuardHeader(raw, limitsOf(s.cfg.Limits)); err != nil {
@@ -365,14 +367,14 @@ func (s *Server) produce(ctx context.Context, p plan.Plan) (*rendition, error) {
 	var res2 transform.Result
 	origW, origH := dw, dh
 	if frames > 1 {
-		res2, err = transform.ProcessAnimatedGIF(raw, p.Spec, wm, s.transformLimits(), s.cfg.Limits.MaxAnimationFrames)
+		res2, err = transform.ProcessAnimatedGIF(raw, p.Spec, wm, lim, s.cfg.Limits.MaxAnimationFrames)
 	} else {
 		var img *image.NRGBA
-		if img, err = transform.Decode(raw, s.transformLimits()); err != nil {
+		if img, err = transform.Decode(raw, lim); err != nil {
 			return nil, err
 		}
 		origW, origH = img.Bounds().Dx(), img.Bounds().Dy()
-		res2, err = transform.Process(img, p.Spec, wm, s.transformLimits())
+		res2, err = transform.Process(img, p.Spec, wm, lim)
 	}
 	if err != nil {
 		return nil, err
@@ -653,13 +655,7 @@ func statusLabel(code int) string {
 
 // errStatus maps a plan error to an HTTP status.
 func errStatus(err error) int {
-	switch {
-	case errors.Is(err, plan.ErrRemoteDisabled), errors.Is(err, plan.ErrLocalDisabled), errors.Is(err, plan.ErrS3Disabled), errors.Is(err, plan.ErrForbidden):
-		return http.StatusForbidden
-	case errors.Is(err, origin.ErrInvalidPath), errors.Is(err, spec.ErrInvalid):
-		return http.StatusBadRequest
-	}
-	return http.StatusInternalServerError
+	return plan.HTTPStatus(err)
 }
 
 // transformStatus maps a fetch, decode or encode error to an HTTP status.

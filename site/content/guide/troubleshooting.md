@@ -96,8 +96,8 @@ What to do, in order:
 Two different causes give `504`:
 
 - An origin request timed out. Check the origin, and the origin's timeout settings.
-- A transform ran past `transform_deadline_secs` (default 30). The deadline is checked between
-  stages and between animation frames, so a large animation is the usual cause. Reduce the work,
+- A transform ran past `transform_deadline_secs` (default 30). The deadline is checked before
+  decoding and before rendering each image or animation frame, so a large animation is the usual cause. Reduce the work,
   or raise the deadline if the workload really needs it.
 
 A stage that is already running is not interrupted, so a very large single image can run a little

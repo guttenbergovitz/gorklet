@@ -298,8 +298,8 @@ func (c Config) Validate() error {
 	if c.Limits.TransformQueueTimeoutSecs <= 0 {
 		add("limits.transform_queue_timeout_secs must be greater than zero")
 	}
-	if c.Limits.TransformDeadlineSecs <= 0 {
-		add("limits.transform_deadline_secs must be greater than zero")
+	if c.Limits.TransformDeadlineSecs <= 0 || c.Limits.TransformDeadlineSecs > 86400 {
+		add("limits.transform_deadline_secs must be between 1 and 86400")
 	}
 	if p := c.Limits.AnimationPolicy; p != AnimationFirstFrame && p != AnimationPassthrough && p != AnimationResize {
 		add("limits.animation_policy must be %q, %q or %q, got %q", AnimationFirstFrame, AnimationPassthrough, AnimationResize, p)

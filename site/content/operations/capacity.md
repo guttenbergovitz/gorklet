@@ -57,8 +57,8 @@ without SIMD, so resize is the expensive step. Full numbers, method and caveats 
 ## What the queue timeout does not cover
 
 **`transform_queue_timeout_secs` bounds the wait for a slot. `transform_deadline_secs` (default 30)
-bounds the transform once it has one.** The deadline is checked before each stage and each
-animation frame. A single decode, resize or encode already running is not interrupted, so a very
+bounds the transform once it has one.** The deadline is checked before decoding and before
+rendering each image or animation frame. A single decode, resize or encode already running is not interrupted, so a very
 large still can overrun by that one stage.
 
 The consequences:

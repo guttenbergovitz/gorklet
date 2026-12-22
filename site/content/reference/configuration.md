@@ -51,7 +51,7 @@ empty. See [ADR 0004](/reference/decisions/).
 | `max_in_flight_source_bytes` | `268435456` (256 MiB) | Raw source bytes held across requests. |
 | `max_in_flight_decoded_bytes` | `1073741824` (1 GiB) | Decoded memory across requests. A still reserves `(source + output) × 8` bytes; an animation is charged per frame. |
 | `transform_queue_timeout_secs` | `10` | Longest wait for a gate slot before `503`. |
-| `transform_deadline_secs` | `30` | Longest run time of one transform once it holds a slot, checked between stages and frames. Exceeding it returns `504`. |
+| `transform_deadline_secs` | `30` | Longest run time of one transform once it holds a slot, checked before decoding and before rendering each image or frame. Exceeding it returns `504`. |
 | `animation_policy` | `"first_frame"` | `"first_frame"`, `"passthrough"` or `"resize"`. See [animations](/guide/animations/). |
 | `max_animation_frames` | `100` | Frame cap for `resize`. Valid range 2 to 1000. |
 

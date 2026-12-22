@@ -2,7 +2,6 @@ package plan
 
 import (
 	"bufio"
-	"errors"
 	"net/url"
 	"os"
 	"strconv"
@@ -10,8 +9,6 @@ import (
 	"testing"
 
 	"github.com/guttenbergovitz/gorklet/internal/config"
-	"github.com/guttenbergovitz/gorklet/internal/origin"
-	"github.com/guttenbergovitz/gorklet/internal/spec"
 )
 
 // TestMurkletGolden checks that canonical forms and cache paths match rows
@@ -124,17 +121,7 @@ func runGolden(t *testing.T, file string, cfg config.Config) {
 	}
 }
 
-// denialStatus maps a gorklet refusal to the HTTP status the server returns for
-// it, using the same classes as the server's transformStatus. It returns 0 for
-// an error that no class covers.
+// denialStatus is the status the server returns for a planning refusal.
 func denialStatus(err error) int {
-	switch {
-	case errors.Is(err, ErrForbidden), errors.Is(err, origin.ErrHostNotAllowed),
-		errors.Is(err, origin.ErrForbiddenIP), errors.Is(err, origin.ErrPathEscape),
-		errors.Is(err, origin.ErrNotRegular):
-		return 403
-	case errors.Is(err, spec.ErrInvalid), errors.Is(err, origin.ErrInvalidPath):
-		return 400
-	}
-	return 0
+	return HTTPStatus(err)
 }

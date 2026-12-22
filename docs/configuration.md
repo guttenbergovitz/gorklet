@@ -32,7 +32,7 @@ full, the request gets 503.
 
 - It bounds the wait for a slot, for fetches, transforms and the byte budgets.
 - Once a request holds a transform slot, `transform_deadline_secs` bounds the work. The
-  deadline is checked before each stage and before each animation frame, so a request
+  deadline is checked before decoding and before rendering each image or animation frame, so a request
   that runs over stops with `504` and releases its slot.
 - The deadline does not interrupt a single decode, resize or encode that is already
   running. A very large still can overrun by the length of that one stage.
