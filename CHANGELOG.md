@@ -7,6 +7,25 @@ All notable changes to this project are documented here. The format follows
 Before 1.0.0, minor versions may change configuration and behaviour. Parity with
 murklet is the compatibility target, and every known difference is listed in PLAN.md.
 
+## [0.1.6] - 2026-12-22
+
+### Changed
+
+- JPEG output is 4:4:4 chroma, as murklet's encoder writes it. It comes from the new
+  `internal/jpegenc` package, a baseline encoder (tables from Go's BSD-licensed encoder). Go's
+  `image/jpeg` is 4:2:0 only. JPEG encoding is about 4x slower than before (65 ms vs 15 ms for
+  1600x900). Output bytes differ from every other encoder.
+
+### Fixed
+
+- Lossless WebP output keeps the RGB under fully transparent pixels (libwebp `exact`), as murklet
+  does. This was measured as a difference (13 dB) once compat checks decoded pixels.
+
+### Changed (tooling)
+
+- `tools/compat` enforces PSNR bars on decoded outputs: 40 dB lossless, 30 dB lossy. Earlier runs
+  checked dimensions and error bodies only.
+
 ## [0.1.5] - 2026-12-22
 
 ### Fixed
@@ -142,6 +161,7 @@ First release. A Go implementation of murklet's HTTP contract and cache layout.
 - Resampling is scalar Go without SIMD, so it is slower than murklet's SIMD resize.
 - Animated resize is not implemented (murklet does not implement it either; see ADR 0001).
 
+[0.1.6]: https://github.com/guttenbergovitz/gorklet/releases/tag/v0.1.6
 [0.1.5]: https://github.com/guttenbergovitz/gorklet/releases/tag/v0.1.5
 [0.1.4]: https://github.com/guttenbergovitz/gorklet/releases/tag/v0.1.4
 [0.1.3]: https://github.com/guttenbergovitz/gorklet/releases/tag/v0.1.3
