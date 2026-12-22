@@ -5,6 +5,7 @@ package limits
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -23,6 +24,10 @@ const (
 
 // Busy reports a saturated gate. The server answers 503 with Retry-After.
 type Busy struct{ Reason Reason }
+
+// ErrDecodedTooLarge means one request's decoded charge exceeds the whole decoded
+// budget, so waiting cannot help. The server answers 413, not 503.
+var ErrDecodedTooLarge = errors.New("decoded size exceeds the decoded memory budget")
 
 func (b Busy) Error() string { return fmt.Sprintf("server busy: %s limit reached", b.Reason) }
 
@@ -117,7 +122,7 @@ func (r *Reservation) GrowDecoded(ctx context.Context, n int64) error {
 		return nil
 	}
 	if n > r.g.decodedMax {
-		return Busy{Reason: Budget}
+		return ErrDecodedTooLarge
 	}
 	ctx, cancel := context.WithTimeout(ctx, r.g.timeout)
 	defer cancel()

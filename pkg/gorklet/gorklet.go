@@ -83,12 +83,14 @@ func Transform(src []byte, query string, lim Limits) (Result, error) {
 	tl := transform.Limits{MaxSourceDimension: lim.MaxSourceDimension, MaxPixels: lim.MaxPixels}
 
 	var res transform.Result
+	// Guard the header before anything allocates from it, animations included:
+	// a GIF's logical screen sets the canvas size.
+	if err = transform.GuardHeader(src, tl); err != nil {
+		return Result{}, mapErr(err)
+	}
 	if s.Format == spec.GIF && transform.IsGIF(src) && transform.GIFFrameCount(src, 2) > 1 {
 		res, err = transform.ProcessAnimatedGIF(src, s, nil, tl, lim.MaxAnimationFrames)
 	} else {
-		if err = transform.GuardHeader(src, tl); err != nil {
-			return Result{}, mapErr(err)
-		}
 		decoded, derr := transform.Decode(src, tl)
 		if derr != nil {
 			return Result{}, mapErr(derr)

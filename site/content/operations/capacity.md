@@ -28,10 +28,9 @@ Two more limits cap memory across all requests:
 | Budget | Config | Default | Charged |
 | --- | --- | --- | --- |
 | Source bytes | `max_in_flight_source_bytes` | 256 MiB | The raw bytes of every source in flight. |
-| Decoded pixels | `max_in_flight_decoded_bytes` | 1 GiB | `2 × width × height × 4` per still image, for the decoded copy and a working copy. |
+| Decoded pixels | `max_in_flight_decoded_bytes` | 1 GiB | `(source + output) × 8` bytes per still image: the decoded source, the output and their working copies. Upscaling counts. |
 
-For `animation_policy = "resize"`, the decoded charge is per frame: `frames × width × height × 2`
-plus `3 × width × height × 4`. A large animation can use up the budget on its own.
+For `animation_policy = "resize"`, the charge is `frames × (source + output) × 2` plus `3 × largest × 4`, where `largest` is the bigger of source and output. A large animation can use up the budget on its own.
 
 ## Sizing
 
@@ -39,8 +38,8 @@ A rough approach, to be checked against your own images:
 
 1. **Transforms.** Start with `max_concurrent_transforms` close to the number of CPU cores you can
    give gorklet. Transforms are CPU-bound, so more than that only adds queueing.
-2. **Memory.** A still image reserves `2 × width × height × 4` bytes. For a 2400×2400 source that is
-   about 46 MB per request, so eight of them at once is about 370 MB, inside the 1 GiB default. A
+2. **Memory.** A still image reserves `(source + output) × 8` bytes. For a 2400×2400 source resized to 800 px that is
+   about 51 MB per request, so eight of them at once is about 410 MB, inside the 1 GiB default. A
    6000×4000 camera original reserves about 192 MB on its own. If your typical source is that size,
    raise `max_in_flight_decoded_bytes` to match the concurrency you want.
 3. **Pending.** Leave `max_pending_transforms` modest. A long queue delays every request, and the

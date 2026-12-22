@@ -311,13 +311,16 @@ func (s *Server) produce(ctx context.Context, p plan.Plan) (*rendition, error) {
 	if err != nil {
 		return nil, err
 	}
-	px := int64(dw) * int64(dh)
-	charge := 2 * px * 4
+	// The charge covers what is really allocated: the decoded source, the output
+	// (which can be far larger than the source when it is upscaled), and for
+	// animations every frame, decoded and encoded, plus the working canvas.
+	srcPx := int64(dw) * int64(dh)
+	ownW, ownH := transform.OutputSize(dw, dh, p.Spec)
+	outPx := int64(ownW) * int64(ownH)
+	largest := max(srcPx, outPx)
+	charge := (srcPx + outPx) * 4 * 2
 	if frames > 1 {
-		// Every frame is decoded as paletted pixels, plus a canvas, a copy and a
-		// working image at 4 bytes per pixel. Output frames are paletted, so the
-		// paletted term covers them too.
-		charge = int64(frames)*px*2 + 3*px*4
+		charge = int64(frames)*(srcPx+outPx)*2 + 3*largest*4
 	}
 	if err = res.GrowDecoded(ctx, charge); err != nil {
 		return nil, err
@@ -647,7 +650,7 @@ func transformStatus(err error) int {
 		return http.StatusServiceUnavailable
 	case errors.Is(err, origin.ErrTooManyRedirects), errors.Is(err, origin.ErrUpstream):
 		return http.StatusBadGateway
-	case errors.Is(err, origin.ErrTooLarge), errors.Is(err, transform.ErrTooManyPixels), errors.Is(err, transform.ErrTooManyFrames), errors.Is(err, cache.ErrTooLarge):
+	case errors.Is(err, limits.ErrDecodedTooLarge), errors.Is(err, origin.ErrTooLarge), errors.Is(err, transform.ErrTooManyPixels), errors.Is(err, transform.ErrTooManyFrames), errors.Is(err, cache.ErrTooLarge):
 		return http.StatusRequestEntityTooLarge
 	case errors.Is(err, transform.ErrUnsupportedMedia):
 		return http.StatusUnsupportedMediaType
