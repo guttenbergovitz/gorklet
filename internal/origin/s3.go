@@ -23,6 +23,7 @@ type S3Credentials struct {
 	SecretAccessKey string
 }
 
+// String hides the secret so credentials do not reach logs or errors.
 func (c S3Credentials) String() string {
 	return fmt.Sprintf("S3Credentials{access_key_id: %s, secret_access_key: [REDACTED]}", c.AccessKeyID)
 }

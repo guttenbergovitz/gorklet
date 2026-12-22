@@ -16,10 +16,14 @@ import (
 type Reason string
 
 const (
-	Pending   Reason = "pending"   // too many cache-miss requests in flight; rejected without waiting
-	Fetch     Reason = "fetch"     // no origin fetch slot within the queue timeout
+	// Pending means the request was rejected at once: too many cache misses were already in flight.
+	Pending Reason = "pending" // too many cache-miss requests in flight; rejected without waiting
+	// Fetch means the request was rejected because no origin fetch slot opened within the queue timeout.
+	Fetch Reason = "fetch" // no origin fetch slot within the queue timeout
+	// Transform means the request was rejected because no CPU slot opened within the queue timeout.
 	Transform Reason = "transform" // no CPU slot within the queue timeout
-	Budget    Reason = "budget"    // raw source byte budget exhausted within the queue timeout
+	// Budget means the raw source byte budget stayed exhausted for the whole queue timeout.
+	Budget Reason = "budget" // raw source byte budget exhausted within the queue timeout
 )
 
 // Busy reports a saturated gate. The server answers 503 with Retry-After.
@@ -29,6 +33,7 @@ type Busy struct{ Reason Reason }
 // budget, so waiting cannot help. The server answers 413, not 503.
 var ErrDecodedTooLarge = errors.New("decoded size exceeds the decoded memory budget")
 
+// Error implements error.
 func (b Busy) Error() string { return fmt.Sprintf("server busy: %s limit reached", b.Reason) }
 
 // Gates are shared by all requests. Build one with New.
