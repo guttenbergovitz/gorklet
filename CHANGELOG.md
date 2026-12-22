@@ -7,6 +7,12 @@ All notable changes to this project are documented here. The format follows
 Before 1.0.0, minor versions may change configuration and behaviour. Parity with
 murklet is the compatibility target, and every known difference is listed in PLAN.md.
 
+## [1.3.1] - 2026-12-22
+
+### Changed
+
+- Internal refactor to current Go idioms (stdlib helpers, range over int, min/max, no builtin shadowing). No change in behaviour: the pixel golden tests and the full suite pass.
+
 ## [1.3.0] - 2026-12-22
 
 ### Added
@@ -303,6 +309,7 @@ First release. A Go implementation of murklet's HTTP contract and cache layout.
 - Resampling is scalar Go without SIMD, so it is slower than murklet's SIMD resize.
 - Animated resize is not implemented (murklet does not implement it either; see ADR 0001).
 
+[1.3.1]: https://github.com/guttenbergovitz/gorklet/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/guttenbergovitz/gorklet/compare/v1.2.2...v1.3.0
 [1.2.2]: https://github.com/guttenbergovitz/gorklet/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/guttenbergovitz/gorklet/compare/v1.2.0...v1.2.1
