@@ -71,14 +71,18 @@ func serve(args []string) int {
 	}
 	setupLogging(cfg)
 
+	if *check {
+		if err = server.Validate(cfg); err != nil {
+			slog.Error("check", "err", err)
+			return 1
+		}
+		fmt.Printf("configuration valid: %s (bind=%s, presets=%d)\n", configPath(*cfgFlag), cfg.Server.Bind, len(cfg.Presets))
+		return 0
+	}
 	srv, err := server.New(cfg)
 	if err != nil {
 		slog.Error("startup", "err", err)
 		return 1
-	}
-	if *check {
-		fmt.Printf("configuration valid: %s (bind=%s, presets=%d)\n", configPath(*cfgFlag), cfg.Server.Bind, len(cfg.Presets))
-		return 0
 	}
 
 	sweepCtx, stopSweeps := context.WithCancel(context.Background())
