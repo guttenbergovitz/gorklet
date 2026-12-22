@@ -7,6 +7,12 @@ All notable changes to this project are documented here. The format follows
 Before 1.0.0, minor versions may change configuration and behaviour. Parity with
 murklet is the compatibility target, and every known difference is listed in PLAN.md.
 
+## [1.2.0] - 2026-12-22
+
+### Changed
+
+- A resizing request whose output has an axis above `max_target_dimension` is refused with `413`, including an axis that follows the aspect ratio. Before, `w=500` on a 100×10000 source produced 500×50000. Unresized originals are served as before. This is a deliberate deviation from murklet, recorded in PLAN.md.
+
 ## [1.1.4] - 2026-12-22
 
 ### Fixed
@@ -267,6 +273,7 @@ First release. A Go implementation of murklet's HTTP contract and cache layout.
 - Resampling is scalar Go without SIMD, so it is slower than murklet's SIMD resize.
 - Animated resize is not implemented (murklet does not implement it either; see ADR 0001).
 
+[1.2.0]: https://github.com/guttenbergovitz/gorklet/compare/v1.1.4...v1.2.0
 [1.1.4]: https://github.com/guttenbergovitz/gorklet/compare/v1.1.3...v1.1.4
 [1.1.3]: https://github.com/guttenbergovitz/gorklet/compare/v1.1.2...v1.1.3
 [1.1.2]: https://github.com/guttenbergovitz/gorklet/compare/v1.1.1...v1.1.2
