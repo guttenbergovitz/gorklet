@@ -13,11 +13,16 @@ import (
 )
 
 var (
+	// ErrInvalidPath reports a malformed source path or upstream URL.
 	ErrInvalidPath = errors.New("invalid source path")
-	ErrNotFound    = errors.New("source not found")
-	ErrPathEscape  = errors.New("source escapes origin root")
-	ErrNotRegular  = errors.New("source is not a regular file")
-	ErrTooLarge    = errors.New("source exceeds size limit")
+	// ErrNotFound reports a source path that does not exist under the origin root.
+	ErrNotFound = errors.New("source not found")
+	// ErrPathEscape reports a source path that resolves outside the origin root.
+	ErrPathEscape = errors.New("source escapes origin root")
+	// ErrNotRegular reports a source path that is not a regular file.
+	ErrNotRegular = errors.New("source is not a regular file")
+	// ErrTooLarge reports a source over the input size limit.
+	ErrTooLarge = errors.New("source exceeds size limit")
 )
 
 // Local serves files from one directory tree. Opens go through an os.Root, so
@@ -93,6 +98,7 @@ func (l *Local) Fetch(ctx context.Context, rel string, res Reserver) ([]byte, er
 // same wording murklet returns, so the 400 body matches.
 type PathError struct{ Reason string }
 
+// Error implements error.
 func (e *PathError) Error() string { return ErrInvalidPath.Error() + ": " + e.Reason }
 
 // Is makes a PathError match ErrInvalidPath.

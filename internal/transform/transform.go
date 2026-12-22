@@ -24,9 +24,12 @@ import (
 )
 
 var (
+	// ErrUnsupportedMedia reports a source that cannot be decoded or is of an unsupported type.
 	ErrUnsupportedMedia = errors.New("unsupported or corrupt source image")
-	ErrTooManyPixels    = errors.New("source has too many pixels")
-	ErrDeadline         = errors.New("transform exceeded its deadline")
+	// ErrTooManyPixels reports a source or output over the pixel limit.
+	ErrTooManyPixels = errors.New("source has too many pixels")
+	// ErrDeadline reports a transform that reached a stage after its deadline.
+	ErrDeadline = errors.New("transform exceeded its deadline")
 )
 
 // Limits bounds what a source may be and what a transform may produce.

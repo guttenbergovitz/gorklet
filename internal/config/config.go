@@ -17,6 +17,7 @@ import (
 	"github.com/guttenbergovitz/gorklet/internal/spec"
 )
 
+// Server configures the listener, the signing secret and the cleanup token.
 type Server struct {
 	Bind              string `toml:"bind"`
 	CacheControl      string `toml:"cache_control"`
@@ -30,6 +31,7 @@ type Server struct {
 	CleanupToken  string `toml:"cleanup_token"`
 }
 
+// Cache configures the on-disk variant cache.
 type Cache struct {
 	Dir           string `toml:"dir"`
 	MaxEntryBytes int64  `toml:"max_entry_bytes"`
@@ -41,6 +43,7 @@ type Cache struct {
 	SweepIntervalSecs int64 `toml:"sweep_interval_secs"`
 }
 
+// Limits bounds sources, outputs, concurrency and time.
 type Limits struct {
 	MaxInputBytes      int64 `toml:"max_input_bytes"`
 	MaxSourceDimension int   `toml:"max_source_dimension"`
@@ -75,11 +78,14 @@ type Limits struct {
 
 // Animation policies accepted in limits.animation_policy.
 const (
-	AnimationFirstFrame  = "first_frame"
+	AnimationFirstFrame = "first_frame"
+	// AnimationPassthrough serves an animated source byte for byte, unresized.
 	AnimationPassthrough = "passthrough"
-	AnimationResize      = "resize"
+	// AnimationResize resizes every frame of an animated GIF (gorklet extension, ADR 0007).
+	AnimationResize = "resize"
 )
 
+// Local configures the local-directory origin.
 type Local struct {
 	Enabled bool         `toml:"enabled"`
 	Root    string       `toml:"root"`
@@ -122,6 +128,7 @@ type S3 struct {
 	Policy             OriginPolicy `toml:"policy"`
 }
 
+// Origins groups the source origins: local directory, HTTP and S3.
 type Origins struct {
 	Local Local `toml:"local"`
 	HTTP  HTTP  `toml:"http"`
@@ -168,6 +175,7 @@ type Preset struct {
 	WMScale    *int    `toml:"wm_scale"`
 }
 
+// Config is the complete gorklet configuration, loaded from TOML.
 type Config struct {
 	Server  Server            `toml:"server"`
 	Cache   Cache             `toml:"cache"`

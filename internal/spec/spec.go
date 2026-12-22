@@ -18,10 +18,15 @@ import (
 type Format string
 
 const (
+	// JPEG is the JPEG output format.
 	JPEG Format = "jpeg"
-	PNG  Format = "png"
-	GIF  Format = "gif"
+	// PNG is the PNG output format.
+	PNG Format = "png"
+	// GIF is the GIF output format.
+	GIF Format = "gif"
+	// WebP is the WebP output format.
 	WebP Format = "webp"
+	// AVIF is the AVIF output format.
 	AVIF Format = "avif"
 )
 
@@ -195,6 +200,7 @@ func clone(q url.Values) url.Values {
 	return c
 }
 
+// ParseFormat converts a format name to a Format, rejecting unknown names.
 func ParseFormat(v string) (Format, error) {
 	switch strings.ToLower(v) {
 	case "jpg", "jpeg":

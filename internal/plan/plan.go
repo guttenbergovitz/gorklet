@@ -18,8 +18,10 @@ import (
 // Origin identities used in cache keys and metrics.
 const (
 	OriginLocal = "local"
-	OriginHTTP  = "http"
-	OriginS3    = "s3"
+	// OriginHTTP selects the HTTP origin.
+	OriginHTTP = "http"
+	// OriginS3 selects the S3 origin.
+	OriginS3 = "s3"
 )
 
 // ErrRemoteDisabled is returned for http(s) sources when [origins.http] is off (HTTP 403).
