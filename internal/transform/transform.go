@@ -8,10 +8,10 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"github.com/guttenbergovitz/gorklet/internal/jpegenc"
 	"image"
 	"image/color"
 	"image/draw"
-	"image/jpeg"
 	"image/png"
 
 	"github.com/disintegration/imaging"
@@ -149,7 +149,8 @@ func encode(w *bytes.Buffer, img *image.NRGBA, s spec.Spec) error {
 			// draw.Src would premultiply, which darkens semi-transparent pixels.
 			copyRGBDropAlpha(rgb, img)
 		}
-		return jpeg.Encode(w, rgb, &jpeg.Options{Quality: s.Q})
+		// 4:4:4 chroma, as murklet's encoder writes it (Go's image/jpeg is 4:2:0 only).
+		return jpegenc.Encode(w, rgb, s.Q)
 	case spec.PNG:
 		return png.Encode(w, img)
 	case spec.GIF:

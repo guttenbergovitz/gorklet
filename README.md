@@ -129,6 +129,7 @@ status, headers, dimensions and PSNR: `go run ./tools/compat -a <murklet> -b <go
 | `internal/spec` | Query parsing, ranges and canonical form, matching murklet's text. |
 | `internal/origin` | Local, HTTP (SSRF guards, DNS pinning) and S3 (SigV4) sources. |
 | `internal/transform` | Decode, EXIF orientation, resize, geometry, pixel filters, watermark, encode. |
+| `internal/jpegenc` | Baseline JPEG encoder with 4:4:4 chroma (Go's encoder is 4:2:0 only). |
 | `internal/cache` | Disk cache: sharded layout, atomic writes, TTL and size eviction, purge epochs. |
 | `internal/limits` | Pending, fetch and transform gates, and the in-flight byte budget. |
 | `internal/config` | Strict TOML loading and validation. |
