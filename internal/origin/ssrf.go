@@ -132,6 +132,8 @@ func isForbiddenIPv4(ip net.IP) bool {
 		return true
 	case a == 192 && b == 168: // 192.168.0.0/16
 		return true
+	case a == 192 && b == 88 && c == 99: // 192.88.99.0/24 deprecated 6to4 relay anycast
+		return true
 	case a == 198 && (b == 18 || b == 19): // 198.18.0.0/15 benchmarking
 		return true
 	case a == 198 && b == 51 && c == 100: // TEST-NET-2
@@ -152,6 +154,8 @@ func isForbiddenIPv6(ip net.IP) bool {
 	case s0&0xfe00 == 0xfc00: // fc00::/7 unique local
 		return true
 	case s0&0xffc0 == 0xfe80: // fe80::/10 link-local
+		return true
+	case s0&0xffc0 == 0xfec0: // fec0::/10 deprecated site-local
 		return true
 	case s0 == 0x0100 && s1 == 0 && ip[4] == 0 && ip[5] == 0 && ip[6] == 0 && ip[7] == 0: // 100::/64 discard
 		return true
