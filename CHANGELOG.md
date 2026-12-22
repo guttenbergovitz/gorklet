@@ -7,6 +7,18 @@ All notable changes to this project are documented here. The format follows
 Before 1.0.0, minor versions may change configuration and behaviour. Parity with
 murklet is the compatibility target, and every known difference is listed in PLAN.md.
 
+## [0.1.7] - 2026-12-22
+
+### Changed
+
+- JPEG encoding is faster: the forward DCT in `internal/jpegenc` uses the AAN factorisation
+  (38 ms vs 65 ms for 1600x900, Go's encoder 15 ms). Output is the same up to rounding of
+  quantised coefficients: checked against the naive transform within one step.
+
+### Documentation
+
+- PLAN.md measurements updated after the 4:4:4 JPEG change (tint 44.9 dB on leather.jpg).
+
 ## [0.1.6] - 2026-12-22
 
 ### Changed
@@ -161,6 +173,7 @@ First release. A Go implementation of murklet's HTTP contract and cache layout.
 - Resampling is scalar Go without SIMD, so it is slower than murklet's SIMD resize.
 - Animated resize is not implemented (murklet does not implement it either; see ADR 0001).
 
+[0.1.7]: https://github.com/guttenbergovitz/gorklet/releases/tag/v0.1.7
 [0.1.6]: https://github.com/guttenbergovitz/gorklet/releases/tag/v0.1.6
 [0.1.5]: https://github.com/guttenbergovitz/gorklet/releases/tag/v0.1.5
 [0.1.4]: https://github.com/guttenbergovitz/gorklet/releases/tag/v0.1.4
