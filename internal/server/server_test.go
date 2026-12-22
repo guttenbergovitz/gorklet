@@ -21,8 +21,8 @@ func newTestServer(t *testing.T, secret, token string, negotiate bool) (*Server,
 	t.Helper()
 	root := t.TempDir()
 	img := image.NewNRGBA(image.Rect(0, 0, 40, 20))
-	for x := 0; x < 40; x++ {
-		for y := 0; y < 20; y++ {
+	for x := range 40 {
+		for y := range 20 {
 			img.Set(x, y, color.NRGBA{R: uint8(x * 6), G: uint8(y * 12), B: 90, A: 255})
 		}
 	}

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"image"
 	"io"
+	"maps"
 	"os"
 
 	"github.com/zeebo/blake3"
@@ -25,9 +26,7 @@ type Registry struct {
 // cache compares them at startup to drop variants made from a replaced file.
 func (r *Registry) Digests() map[string]string {
 	out := make(map[string]string, len(r.digests))
-	for k, v := range r.digests {
-		out[k] = v
-	}
+	maps.Copy(out, r.digests)
 	return out
 }
 

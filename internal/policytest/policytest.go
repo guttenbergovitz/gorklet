@@ -200,8 +200,8 @@ func evaluate(cfg config.Config, c Case) Outcome {
 // queryOf accepts "/load?x=y", "?x=y" or "x=y", as explain does.
 func queryOf(s string) url.Values {
 	raw := s
-	if i := strings.IndexByte(s, '?'); i >= 0 {
-		raw = s[i+1:]
+	if _, after, ok := strings.Cut(s, "?"); ok {
+		raw = after
 	}
 	q, err := url.ParseQuery(raw)
 	if err != nil {

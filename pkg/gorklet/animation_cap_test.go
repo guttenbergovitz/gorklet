@@ -13,7 +13,7 @@ import (
 func animatedGIF(t *testing.T, n, w, h int) []byte {
 	t.Helper()
 	g := &gif.GIF{}
-	for i := 0; i < n; i++ {
+	for i := range n {
 		img := image.NewPaletted(image.Rect(0, 0, w, h), color.Palette{color.RGBA{uint8(i * 8), 40, 90, 255}})
 		g.Image = append(g.Image, img)
 		g.Delay = append(g.Delay, 5)

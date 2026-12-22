@@ -213,7 +213,7 @@ func copyRGBDropAlpha(dst *image.RGBA, src *image.NRGBA) {
 // colourOf parses 6 lowercase hex digits (already validated by spec).
 func colourOf(hex6 string) color.Color {
 	var c [3]uint8
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		c[i] = hexByte(hex6[2*i])<<4 | hexByte(hex6[2*i+1])
 	}
 	return color.RGBA{R: c[0], G: c[1], B: c[2], A: 255}

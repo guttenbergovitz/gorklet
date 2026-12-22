@@ -10,8 +10,8 @@ import (
 
 func main() {
 	img := image.NewNRGBA(image.Rect(0, 0, 64, 32))
-	for x := 0; x < 64; x++ {
-		for y := 0; y < 32; y++ {
+	for x := range 64 {
+		for y := range 32 {
 			img.Set(x, y, color.NRGBA{R: uint8(x * 4), G: uint8(y * 8), B: 128, A: 255})
 		}
 	}

@@ -11,7 +11,7 @@ import (
 func animatedGIF(t *testing.T, frames int) []byte {
 	t.Helper()
 	var g gif.GIF
-	for i := 0; i < frames; i++ {
+	for i := range frames {
 		p := image.NewPaletted(image.Rect(0, 0, 40, 20), color.Palette{color.Black, color.White})
 		for j := range p.Pix {
 			p.Pix[j] = uint8(i % 2)

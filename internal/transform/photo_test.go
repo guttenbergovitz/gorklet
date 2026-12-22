@@ -58,7 +58,7 @@ func TestPhotoPixelsMatchGolden(t *testing.T) {
 		t.Fatalf("read golden (run with -update to create): %v", rerr)
 	}
 	want := make(map[string]string)
-	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(string(raw)), "\n") {
 		name, digest, ok := strings.Cut(line, " ")
 		if !ok {
 			t.Fatalf("bad golden line %q", line)

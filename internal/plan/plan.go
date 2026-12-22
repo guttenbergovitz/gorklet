@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/guttenbergovitz/gorklet/internal/config"
@@ -190,12 +191,7 @@ func presetAllowed(pol config.OriginPolicy, name string) bool {
 	if len(pol.AllowedPresets) == 0 {
 		return true
 	}
-	for _, a := range pol.AllowedPresets {
-		if a == name {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(pol.AllowedPresets, name)
 }
 
 // allowedFormats parses allowed_formats (validated at startup). Empty means all.
@@ -213,12 +209,7 @@ func formatAllowed(allowed []spec.Format, f spec.Format) bool {
 	if len(allowed) == 0 {
 		return true
 	}
-	for _, a := range allowed {
-		if a == f {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(allowed, f)
 }
 
 // effectiveMaxDimension is the origin's max_target_dimension when it is tighter

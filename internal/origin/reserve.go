@@ -15,14 +15,14 @@ type Reserver interface {
 // readChunk is the read granularity; each chunk is reserved before it is kept.
 const readChunk = 32 << 10
 
-// readBounded reads r up to max bytes, reserving each chunk first.
-func readBounded(ctx context.Context, r io.Reader, max int64, res Reserver) ([]byte, error) {
+// readBounded reads r up to limit bytes, reserving each chunk first.
+func readBounded(ctx context.Context, r io.Reader, limit int64, res Reserver) ([]byte, error) {
 	var out []byte
 	buf := make([]byte, readChunk)
 	for {
 		n, err := r.Read(buf)
 		if n > 0 {
-			if int64(len(out))+int64(n) > max {
+			if int64(len(out))+int64(n) > limit {
 				return nil, ErrTooLarge
 			}
 			if res != nil {

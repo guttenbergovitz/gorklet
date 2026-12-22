@@ -18,7 +18,7 @@ func FuzzValidatePath(f *testing.F) {
 		if strings.HasPrefix(rel, "/") || strings.Contains(rel, "\\") || strings.Contains(rel, "\x00") {
 			t.Fatalf("accepted unsafe path %q", rel)
 		}
-		for _, seg := range strings.Split(rel, "/") {
+		for seg := range strings.SplitSeq(rel, "/") {
 			if seg == ".." || seg == "." || seg == "" {
 				t.Fatalf("accepted segment %q in %q", seg, rel)
 			}

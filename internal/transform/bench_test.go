@@ -16,8 +16,8 @@ import (
 func benchSource(b *testing.B) []byte {
 	b.Helper()
 	img := image.NewNRGBA(image.Rect(0, 0, 1600, 900))
-	for y := 0; y < 900; y++ {
-		for x := 0; x < 1600; x++ {
+	for y := range 900 {
+		for x := range 1600 {
 			img.Set(x, y, color.NRGBA{
 				R: uint8((x*7 + y*3) % 256),
 				G: uint8((x*5 + y*11) % 256),

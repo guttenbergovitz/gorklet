@@ -307,9 +307,9 @@ func vignette(src *image.NRGBA, strength int) *image.NRGBA {
 		return out
 	}
 	intensity := float32(strength) / 100
-	for y := 0; y < h; y++ {
+	for y := range h {
 		dy := (float32(y) + 0.5 - cy) / cy
-		for x := 0; x < w; x++ {
+		for x := range w {
 			dx := (float32(x) + 0.5 - cx) / cx
 			d2 := float32(float32(dx*dx)+float32(dy*dy)) * 0.5
 			factor := float32(1 - float32(intensity*d2))
@@ -340,12 +340,9 @@ func boxRadii(sigma float32) [3]int {
 	}
 	wU := wL + 2
 	mIdeal := float32(0.25*n*(wL+3)) - float32(3*sigma*sigma)*(1/(wL+1))
-	m := int(math.Round(float64(mIdeal)))
-	if m < 0 {
-		m = 0
-	}
+	m := max(int(math.Round(float64(mIdeal))), 0)
 	var radii [3]int
-	for i := 0; i < n; i++ {
+	for i := range n {
 		w := int(wU)
 		if i < m {
 			w = int(wL)
@@ -399,7 +396,7 @@ func boxPass(pix []uint8, w, h, r int, horizontal bool) []uint8 {
 		return p
 	}
 	for line := 0; line < lines; line++ {
-		for ch := 0; ch < 4; ch++ {
+		for ch := range 4 {
 			sum := 0
 			for k := -r; k <= r; k++ {
 				sum += int(pix[idx(line, clampPos(k))+ch])
@@ -439,10 +436,7 @@ func unsharpen(src *image.NRGBA, sigma float32, threshold int) *image.NRGBA {
 
 // gaussianKernelSize: image::sample kernel_size_from_sigma (always odd, >= 3).
 func gaussianKernelSize(sigma float32) int {
-	possible := int(float32((float32(sigma)-0.8)/0.3+1)*2 + 1)
-	if possible < 3 {
-		possible = 3
-	}
+	possible := max(int(float32((float32(sigma)-0.8)/0.3+1)*2+1), 3)
 	if possible%2 == 0 {
 		possible++
 	}
@@ -478,9 +472,9 @@ func gaussianBlur(pix []uint8, w, h int, kernel []float32) []uint8 {
 		x = max(0, min(w-1, x))
 		return float32(pix[(y*w+x)*4+ch])
 	}
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
-			for ch := 0; ch < 4; ch++ {
+	for y := range h {
+		for x := range w {
+			for ch := range 4 {
 				var acc float32
 				for k, wt := range kernel {
 					acc += float32(at(x+k-half, y, ch) * wt)
@@ -490,9 +484,9 @@ func gaussianBlur(pix []uint8, w, h int, kernel []float32) []uint8 {
 		}
 	}
 	out := make([]uint8, len(pix))
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
-			for ch := 0; ch < 4; ch++ {
+	for y := range h {
+		for x := range w {
+			for ch := range 4 {
 				var acc float32
 				for k, wt := range kernel {
 					yy := max(0, min(h-1, y+k-half))

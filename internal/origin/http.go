@@ -186,8 +186,7 @@ func transportErr(err error) error {
 	}
 	// url.Error carries the full upstream URL, query included. Signed CDN URLs keep
 	// their tokens there, and this text is logged, so only the cause is kept.
-	var ue *url.Error
-	if errors.As(err, &ue) {
+	if ue, ok := errors.AsType[*url.Error](err); ok {
 		err = ue.Err
 	}
 	return fmt.Errorf("upstream request failed: %w", err)

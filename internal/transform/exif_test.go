@@ -51,7 +51,7 @@ func TestOrientationTiffRules(t *testing.T) {
 
 func TestPNGWithExifRotatesOnDecode(t *testing.T) {
 	img := image.NewNRGBA(image.Rect(0, 0, 4, 2))
-	for x := 0; x < 4; x++ {
+	for x := range 4 {
 		img.Set(x, 0, color.NRGBA{R: 255, A: 255})
 	}
 	var buf bytes.Buffer

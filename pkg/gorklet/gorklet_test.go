@@ -13,8 +13,8 @@ import (
 func testPNG(t *testing.T, w, h int) []byte {
 	t.Helper()
 	img := image.NewNRGBA(image.Rect(0, 0, w, h))
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
+	for y := range h {
+		for x := range w {
 			img.Set(x, y, color.NRGBA{R: uint8(x), G: uint8(y), B: 90, A: 255})
 		}
 	}
@@ -28,7 +28,7 @@ func testPNG(t *testing.T, w, h int) []byte {
 func testGIF(t *testing.T, frames int) []byte {
 	t.Helper()
 	var g gif.GIF
-	for i := 0; i < frames; i++ {
+	for i := range frames {
 		p := image.NewPaletted(image.Rect(0, 0, 40, 20), color.Palette{color.Black, color.White})
 		for j := range p.Pix {
 			p.Pix[j] = uint8(i % 2)
