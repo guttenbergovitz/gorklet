@@ -7,5 +7,5 @@ url=leather.jpg&preset=hero&rotate=0&fit=contain	ALLOWED	v1|f=jpeg|q=75|w=1600|h
 url=leather.jpg&preset=mono	ALLOWED	v1|f=jpeg|q=75|w=200|h=-|flt=auto|gs=1|blur=15|tint=1a73e8	c6/2011f671079d8272dd0db9de8e6a0b45c1c75b82a37672a86d5fba7b1567078f.jpg
 url=leather.jpg&preset=mono&grayscale=false	ALLOWED	v1|f=jpeg|q=75|w=200|h=-|flt=auto|blur=15|tint=1a73e8	c6/8dfc0932535bc1714e3028ed5be8cd0ac56bf566d02589307cfac01bb65cb434.jpg
 url=leather.jpg&preset=branded	ALLOWED	v1|f=jpeg|q=75|w=400|h=-|flt=auto|wm=brand:se:60:25	c6/e7a6e30c0fddfb2e19de7e72583f73ab39f338f8ed678fa930853bcd5d210466.jpg
-url=leather.jpg&preset=branded&wm=nosuch	DENIED	-	-
-url=leather.jpg&preset=nosuch	DENIED	-	-
+url=leather.jpg&preset=branded&wm=nosuch	DENIED 400	-	-
+url=leather.jpg&preset=nosuch	DENIED 400	-	-

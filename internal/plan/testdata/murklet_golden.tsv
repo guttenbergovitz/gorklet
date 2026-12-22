@@ -26,14 +26,14 @@ url=a.png&bg=f5f5f5&f=png	ALLOWED	v1|f=png|q=-|w=-|h=-|flt=auto|bg=f5f5f5	b7/afa
 url=a.png&gravity=ce&fit=cover&w=10&h=10	ALLOWED	v1|f=jpeg|q=75|w=10|h=10|flt=auto|fit=cover	b7/f9fd7cf37a45b881b034757f82040138f1ee15d2b6803c77c5c218aab198d4fc.jpg
 url=a.png&fit=cover&gravity=fp:1:0.5&w=10&h=10	ALLOWED	v1|f=jpeg|q=75|w=10|h=10|flt=auto|fit=cover|g=fp:1000:500	b7/32c9f9dd9856126d2f02f10ed2bed793d1461b3b45b598b802d0059cb4aaa949.jpg
 url=a.png&flip=vh&f=gif	ALLOWED	v1|f=gif|q=-|w=-|h=-|flt=auto|flip=hv	b7/b41e24d5eb1f345633605fdd8b2345f2cfb9f661b8aaa9cd5a2ea9bdd575f2ff.gif
-url=a.png&dpr=0.5	DENIED		
-url=a.png&rotate=45	DENIED		
-url=a.png&fit=stretch	DENIED		
-url=a.png&gravity=xx	DENIED		
-url=a.png&flip=x	DENIED		
-url=a.png&bg=zz	DENIED		
-url=a.png&dpr=3.5&w=100	DENIED		
-url=a.png&w=5000&dpr=2	DENIED		
+url=a.png&dpr=0.5	DENIED 400		
+url=a.png&rotate=45	DENIED 400		
+url=a.png&fit=stretch	DENIED 400		
+url=a.png&gravity=xx	DENIED 400		
+url=a.png&flip=x	DENIED 400		
+url=a.png&bg=zz	DENIED 400		
+url=a.png&dpr=3.5&w=100	DENIED 400		
+url=a.png&w=5000&dpr=2	DENIED 400		
 url=sample.png&w=300&f=jpg&grayscale=true	ALLOWED	v1|f=jpeg|q=75|w=300|h=-|flt=auto|gs=1	bd/a6ae9124ac81302cd0f4d9ca39a4289e7941300239d5ed377c017b5b61152439.jpg
 url=sample.png&w=300&f=png&invert=1&brightness=20	ALLOWED	v1|f=png|q=-|w=300|h=-|flt=auto|inv=1|bri=20	bd/be41a29a521be0f2596d55a4208dc8322dde558d1927d52f81ee5c5c4fe77d88.png
 url=sample.png&w=300&f=jpg&contrast=-30&saturation=50&hue=-90	ALLOWED	v1|f=jpeg|q=75|w=300|h=-|flt=auto|con=-30|sat=50|hue=270	bd/95c0c54a177512f21efa0788f40ce108e36799e7e6cd2b77b383d8e109869a48.jpg
@@ -42,16 +42,16 @@ url=sample.png&w=300&f=jpg&tint=0055FF&duotone=112233:ffaa00	ALLOWED	v1|f=jpeg|q
 url=sample.png&w=300&f=png&posterize=4&threshold=128&pixelate=8	ALLOWED	v1|f=png|q=-|w=300|h=-|flt=auto|post=4|thr=128|pix=8	bd/6fef6be8c7d13ab920b8077ab29cd77715d0610e688c10aa7b19dd42a2bd26e4.png
 url=sample.png&w=300&f=jpg&blur=2.5&sharpen=1.5	ALLOWED	v1|f=jpeg|q=75|w=300|h=-|flt=auto|blur=25|sharp=15	bd/7bfbdf27b662cc790c496094b9de414866c5f0b3c65eb29df2b6b006f4846138.jpg
 url=sample.png&w=300&f=jpg&gamma=1.0&hue=360&sepia=false&invert=false&vignette=0	ALLOWED	v1|f=jpeg|q=75|w=300|h=-|flt=auto	bd/3ba4548db5d2d47dfd2340a3f315bdcba2af0427d0b6268e9dbab189848aeeff.jpg
-url=sample.png&w=300&f=jpg&gamma=0.1	DENIED	-	-
-url=sample.png&w=300&f=jpg&hue=400	DENIED	-	-
-url=sample.png&w=300&f=jpg&threshold=256	DENIED	-	-
-url=sample.png&w=300&f=jpg&blur=0.4	DENIED	-	-
-url=sample.png&w=300&f=jpg&duotone=112233	DENIED	-	-
-url=sample.png&w=300&f=jpg&sepia=101	DENIED	-	-
-url=sample.png&w=300&f=jpg&grayscale=yes	DENIED	-	-
-url=sample.png&w=300&f=jpg&posterize=1	DENIED	-	-
-url=sample.png&w=300&f=jpg&pixelate=1	DENIED	-	-
-url=sample.png&w=300&f=jpg&vignette=101	DENIED	-	-
+url=sample.png&w=300&f=jpg&gamma=0.1	DENIED 400	-	-
+url=sample.png&w=300&f=jpg&hue=400	DENIED 400	-	-
+url=sample.png&w=300&f=jpg&threshold=256	DENIED 400	-	-
+url=sample.png&w=300&f=jpg&blur=0.4	DENIED 400	-	-
+url=sample.png&w=300&f=jpg&duotone=112233	DENIED 400	-	-
+url=sample.png&w=300&f=jpg&sepia=101	DENIED 400	-	-
+url=sample.png&w=300&f=jpg&grayscale=yes	DENIED 400	-	-
+url=sample.png&w=300&f=jpg&posterize=1	DENIED 400	-	-
+url=sample.png&w=300&f=jpg&pixelate=1	DENIED 400	-	-
+url=sample.png&w=300&f=jpg&vignette=101	DENIED 400	-	-
 url=sample.png&w=300&f=jpg&brightness=-100&contrast=100&saturation=-100	ALLOWED	v1|f=jpeg|q=75|w=300|h=-|flt=auto|bri=-100|con=100|sat=-100	bd/36c861c104a25987d6748402ec7f5ad7fb7c47c432ae7720a00221e3830f4e44.jpg
 url=sample.png&w=300&f=jpg&flip=h&blur=1&sharpen=0.5&gamma=2.0	ALLOWED	v1|f=jpeg|q=75|w=300|h=-|flt=auto|flip=h|blur=10|sharp=5|gam=20	bd/ed4a63dd77a935914d0eb118ce9ffc05f7cf480c867ec8c3fee957b2f8acc5a0.jpg
 url=leather.jpg&w=300&f=jpg&wm=brand	ALLOWED	v1|f=jpeg|q=75|w=300|h=-|flt=auto|wm=brand:se:50:20	c6/eb6010a7bf39c049b5c6b1a02a92ea545fdd0147104e72ec4c2921d2018abc78.jpg
@@ -63,8 +63,8 @@ url=leather.jpg&w=300&f=jpg&wm=brand&wm_opacity=1&wm_scale=5	ALLOWED	v1|f=jpeg|q
 url=leather.jpg&w=300&f=jpg&wm=brand&wm_pos=sw&wm_scale=60&fit=cover&w=300&h=200	ALLOWED	v1|f=jpeg|q=75|w=300|h=200|flt=auto|fit=cover|wm=brand:sw:50:60	c6/8495edb4ed2f8b476756482618f6597c36881b247c22f3da9ccbdca4337f34d8.jpg
 url=leather.jpg&w=300&f=jpg&wm=brand&wm_pos=fp:0.5:0.5&grayscale=true	ALLOWED	v1|f=jpeg|q=75|w=300|h=-|flt=auto|gs=1|wm=brand:fp:500:500:50:20	c6/470c5bafa555fb3ebf2929bc06741a1387c1e94853ebd2a49f230f0476b7205d.jpg
 url=leather.jpg&w=300&f=jpg&wm_pos=nw	ALLOWED	v1|f=jpeg|q=75|w=300|h=-|flt=auto	c6/6d88d51205cdc95b7b50278a8c04110fb6eb671e56dcfce734c137f38834cd82.jpg
-url=leather.jpg&w=300&f=jpg&wm=nosuch	DENIED	-	-
-url=leather.jpg&w=300&f=jpg&wm=../etc	DENIED	-	-
-url=leather.jpg&w=300&f=jpg&wm=brand&wm_opacity=0	DENIED	-	-
-url=leather.jpg&w=300&f=jpg&wm=brand&wm_scale=4	DENIED	-	-
-url=leather.jpg&w=300&f=jpg&wm=brand&wm_pos=middle	DENIED	-	-
+url=leather.jpg&w=300&f=jpg&wm=nosuch	DENIED 400	-	-
+url=leather.jpg&w=300&f=jpg&wm=../etc	DENIED 400	-	-
+url=leather.jpg&w=300&f=jpg&wm=brand&wm_opacity=0	DENIED 400	-	-
+url=leather.jpg&w=300&f=jpg&wm=brand&wm_scale=4	DENIED 400	-	-
+url=leather.jpg&w=300&f=jpg&wm=brand&wm_pos=middle	DENIED 400	-	-

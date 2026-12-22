@@ -1,10 +1,10 @@
 url=https://upload.wikimedia.org/a.jpg&w=300&f=webp	ALLOWED	v1|f=webp|q=75|w=300|h=-|flt=auto	8a/97c0423157c0f4737562929de1afeb1fd1f6db4cc828950557f0e68d73eaa2db.webp
 url=https://upload.wikimedia.org/a.jpg	ALLOWED	v1|f=jpeg|q=75|w=-|h=-|flt=auto	8a/3900b25e1dafa7c92189c06557aa821d073dc24c96d0d9b366419f1685fc9db9.jpg
 url=https://cdn.example.org/a.jpg&w=300	ALLOWED	v1|f=jpeg|q=75|w=300|h=-|flt=auto	4d/be90d6c3bf6d55b18a914ae6c1b69a364b6e108a9242790a1cd8a96e6f7ac0ba.jpg
-url=https://unlisted.example.net/a.jpg&w=300	DENIED	-	-
-url=http://127.0.0.1/a.jpg&w=300	DENIED	-	-
-url=http://[::1]/a.jpg&w=300	DENIED	-	-
+url=https://unlisted.example.net/a.jpg&w=300	DENIED 403	-	-
+url=http://127.0.0.1/a.jpg&w=300	DENIED 403	-	-
+url=http://[::1]/a.jpg&w=300	DENIED 403	-	-
 url=http://localhost/a.jpg&w=300	ALLOWED	v1|f=jpeg|q=75|w=300|h=-|flt=auto	26/e821ae7adea481059d7ca1374abde79b8569692aebd00d9406b294e33e39b6ec.jpg
-url=ftp://upload.wikimedia.org/a.jpg&w=300	DENIED	-	-
-url=https://user:pw@upload.wikimedia.org/a.jpg&w=300	DENIED	-	-
+url=ftp://upload.wikimedia.org/a.jpg&w=300	DENIED 400	-	-
+url=https://user:pw@upload.wikimedia.org/a.jpg&w=300	DENIED 400	-	-
 url=https://upload.wikimedia.org/a.jpg&w=300&f=avif	ALLOWED	v1|f=avif|q=75|w=300|h=-|flt=auto	8a/6f61c6ee519d3ea973e8e36466e233b6ce7402c01c6a2bed39d7414363893e8f.avif
