@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -55,10 +56,8 @@ func (a HostAllowlist) Allowed(host string) bool {
 	if h == "" {
 		return false
 	}
-	for _, e := range a.exact {
-		if h == e {
-			return true
-		}
+	if slices.Contains(a.exact, h) {
+		return true
 	}
 	for _, s := range a.suffixes {
 		if len(h) > len(s) && strings.HasSuffix(h, s) && h[len(h)-len(s)-1] == '.' {

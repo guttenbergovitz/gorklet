@@ -57,7 +57,7 @@ func (c *FS) path(k spec.CacheKey) (dir, file string) {
 // the number of variants removed.
 func (c *FS) PurgeSource(sourceDigest string) (int64, error) {
 	if len(sourceDigest) != 64 {
-		return 0, fmt.Errorf("purge: malformed source digest")
+		return 0, errors.New("purge: malformed source digest")
 	}
 	shardDir := filepath.Join(c.root, sourceDigest[:2])
 	sourceDir := filepath.Join(shardDir, sourceDigest)
@@ -206,7 +206,7 @@ func isShardName(name string) bool {
 	if len(name) != 2 {
 		return false
 	}
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		c := name[i]
 		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
 			return false

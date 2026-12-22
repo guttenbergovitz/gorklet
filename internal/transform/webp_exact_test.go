@@ -19,8 +19,8 @@ func TestWebPKeepsRGBUnderTransparentPixels(t *testing.T) {
 	for i := range img.Pix {
 		img.Pix[i] = 0
 	}
-	for y := 0; y < 8; y++ {
-		for x := 0; x < 8; x++ {
+	for y := range 8 {
+		for x := range 8 {
 			img.SetNRGBA(x, y, color.NRGBA{R: 200, G: 40, B: 90, A: 0})
 		}
 	}
@@ -33,8 +33,8 @@ func TestWebPKeepsRGBUnderTransparentPixels(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := toNRGBA(out)
-	for y := 0; y < 8; y++ {
-		for x := 0; x < 8; x++ {
+	for y := range 8 {
+		for x := range 8 {
 			c := got.NRGBAAt(x, y)
 			if c.A != 0 {
 				t.Fatalf("alpha at (%d,%d) = %d, want 0", x, y, c.A)

@@ -1,6 +1,7 @@
 package spec
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"strconv"
@@ -257,14 +258,14 @@ func parseSigma(name, v string, lo, hi int, bounds string) (int, error) {
 func parseTenths(v string) (int, error) {
 	whole, frac, hasFrac := strings.Cut(v, ".")
 	if whole == "" || !allDigits(whole) {
-		return 0, fmt.Errorf("not a decimal")
+		return 0, errors.New("not a decimal")
 	}
 	if hasFrac && (len(frac) != 1 || !allDigits(frac)) {
-		return 0, fmt.Errorf("not a decimal")
+		return 0, errors.New("not a decimal")
 	}
 	w, err := strconv.Atoi(whole)
 	if err != nil || w > 6553 {
-		return 0, fmt.Errorf("too large")
+		return 0, errors.New("too large")
 	}
 	t := w * 10
 	if hasFrac {

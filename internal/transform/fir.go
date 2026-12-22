@@ -3,6 +3,7 @@ package transform
 import (
 	"image"
 	"math"
+	"slices"
 )
 
 // Port of fast_image_resize 5.1.4 as murklet uses it (Resizer::resize with
@@ -147,7 +148,7 @@ func firPrecompute(inSize, outSize int, fn func(float64) float64, support float6
 
 	values := make([]float64, 0, windowSize*outSize)
 	bounds := make([]firBound, 0, outSize)
-	for outX := 0; outX < outSize; outX++ {
+	for outX := range outSize {
 		inCenter := (float64(outX) + 0.5) * scale
 		xMin := uint32(math.Max(math.Floor(inCenter-filterRadius), 0))
 		xMax := uint32(math.Min(math.Ceil(inCenter+filterRadius), float64(inSize)))
@@ -165,8 +166,8 @@ func firPrecompute(inSize, outSize int, fn func(float64) float64, support float6
 				ww += w
 			}
 		}
-		for k := len(values) - 1; k >= 0; k-- {
-			if boundEnd <= boundStart || values[k] != 0 {
+		for _, value := range slices.Backward(values) {
+			if boundEnd <= boundStart || value != 0 {
 				break
 			}
 			boundEnd--
@@ -194,7 +195,7 @@ func firNormalize(c firCoeffs) firNorm {
 		}
 	}
 	var precision uint8
-	for cur := uint8(0); cur < 22; cur++ {
+	for cur := range uint8(22) {
 		precision = cur
 		next := int32(math.Round(maxWeight * float64(uint32(1)<<(cur+1))))
 		if next >= 1<<15 {
@@ -247,7 +248,7 @@ func firVertical(src firImg, xOff int, dst firImg, n firNorm) {
 	initial := int32(1) << (n.precision - 1)
 	for oy, ch := range n.chunks {
 		for x := 0; x < dst.w; x++ {
-			for c := 0; c < 4; c++ {
+			for c := range 4 {
 				ss := initial
 				for k, kv := range ch.values {
 					sy := int(ch.start) + k
@@ -265,7 +266,7 @@ func firHorizontal(src firImg, yOff int, dst firImg, n firNorm) {
 	for y := 0; y < dst.h; y++ {
 		sy := yOff + y
 		for ox, ch := range n.chunks {
-			for c := 0; c < 4; c++ {
+			for c := range 4 {
 				ss := initial
 				for k, kv := range ch.values {
 					sx := int(ch.start) + k
@@ -281,7 +282,7 @@ func firHorizontal(src firImg, yOff int, dst firImg, n firNorm) {
 func firMulAlpha(img firImg) {
 	for i := 0; i < len(img.pix); i += 4 {
 		a := uint32(img.pix[i+3])
-		for c := 0; c < 3; c++ {
+		for c := range 3 {
 			t := uint32(img.pix[i+c])*a + 128
 			img.pix[i+c] = byte(((t >> 8) + t) >> 8)
 		}
@@ -293,11 +294,8 @@ func firDivAlpha(img firImg) {
 	for i := 0; i < len(img.pix); i += 4 {
 		a := img.pix[i+3]
 		recip := firRecipAlpha[a]
-		for c := 0; c < 3; c++ {
-			v := (uint32(img.pix[i+c])*recip + 128) >> 8
-			if v > 0xff {
-				v = 0xff
-			}
+		for c := range 3 {
+			v := min((uint32(img.pix[i+c])*recip+128)>>8, 0xff)
 			img.pix[i+c] = byte(v)
 		}
 	}
@@ -366,10 +364,10 @@ func firNearest(src firImg, dw, dh int) firImg {
 	// Rows accumulate the step in floating point (iter_rows_with_step), so they
 	// are not computed as y*scale.
 	yPos := 0.5 * yScale
-	for y := 0; y < dh; y++ {
+	for y := range dh {
 		sy := min(int(yPos), src.h-1)
 		yPos += yScale
-		for x := 0; x < dw; x++ {
+		for x := range dw {
 			sx := min(int(float64(0.5*xScale)+float64(float64(x)*xScale)), src.w-1)
 			copy(dst.pix[(y*dw+x)*4:(y*dw+x)*4+4], src.pix[(sy*src.w+sx)*4:(sy*src.w+sx)*4+4])
 		}

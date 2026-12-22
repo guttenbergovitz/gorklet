@@ -22,7 +22,7 @@ func Negotiate(accept string, allowed []spec.Format) spec.Format {
 	}
 
 	var avifQ, webpQ, jpegQ, pngQ int
-	for _, item := range strings.Split(accept, ",") {
+	for item := range strings.SplitSeq(accept, ",") {
 		parts := strings.Split(item, ";")
 		media := strings.TrimSpace(parts[0])
 		if media == "" {

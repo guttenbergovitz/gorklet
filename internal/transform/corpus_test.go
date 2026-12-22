@@ -27,8 +27,8 @@ var corpusLimits = Limits{MaxSourceDimension: 4096, MaxPixels: 1 << 24}
 // alphaSource is a 96x64 gradient whose alpha runs from fully transparent to opaque.
 func alphaSource() *image.NRGBA {
 	img := image.NewNRGBA(image.Rect(0, 0, 96, 64))
-	for y := 0; y < 64; y++ {
-		for x := 0; x < 96; x++ {
+	for y := range 64 {
+		for x := range 96 {
 			img.SetNRGBA(x, y, color.NRGBA{uint8(x * 2), uint8(y * 4), uint8((x + y) * 2), uint8(x * 255 / 95)})
 		}
 	}
@@ -39,8 +39,8 @@ func alphaSource() *image.NRGBA {
 func blockSource() *image.NRGBA {
 	cols := []color.NRGBA{{200, 30, 30, 255}, {30, 200, 30, 255}, {30, 30, 200, 255}, {240, 240, 60, 255}}
 	img := image.NewNRGBA(image.Rect(0, 0, 80, 60))
-	for y := 0; y < 60; y++ {
-		for x := 0; x < 80; x++ {
+	for y := range 60 {
+		for x := range 80 {
 			img.SetNRGBA(x, y, cols[(x/40)+2*(y/30)])
 		}
 	}
@@ -68,8 +68,8 @@ func noiseSource() *image.NRGBA {
 // checkerWatermark is a 16x16 semi-transparent checker used as a watermark.
 func checkerWatermark() *image.NRGBA {
 	img := image.NewNRGBA(image.Rect(0, 0, 16, 16))
-	for y := 0; y < 16; y++ {
-		for x := 0; x < 16; x++ {
+	for y := range 16 {
+		for x := range 16 {
 			if (x/4+y/4)%2 == 0 {
 				img.SetNRGBA(x, y, color.NRGBA{255, 255, 255, 230})
 			} else {
@@ -153,7 +153,7 @@ func TestCorpusPixelsMatchGolden(t *testing.T) {
 		t.Fatalf("read golden (run with -update to create): %v", err)
 	}
 	want := make(map[string]string)
-	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(string(raw)), "\n") {
 		name, digest, ok := strings.Cut(line, " ")
 		if !ok {
 			t.Fatalf("bad golden line %q", line)
@@ -174,7 +174,7 @@ func TestCorpusPixelsMatchGolden(t *testing.T) {
 func TestCorpusInvariants(t *testing.T) {
 	src := noiseSource()
 	r4 := src
-	for i := 0; i < 4; i++ {
+	for range 4 {
 		r4 = rotateCW(r4)
 	}
 	if !bytes.Equal(r4.Pix, src.Pix) {

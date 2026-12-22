@@ -36,7 +36,7 @@ func main() {
 	ref := load(*src)
 	fmt.Printf("%s q=%d  %dx%d\n", *src, *q, ref.Bounds().Dx(), ref.Bounds().Dy())
 
-	for _, s := range strings.Split(*speeds, ",") {
+	for s := range strings.SplitSeq(*speeds, ",") {
 		sp, _ := strconv.Atoi(s)
 		var buf bytes.Buffer
 		t0 := time.Now()
@@ -46,7 +46,7 @@ func main() {
 		}
 		report(fmt.Sprintf("gav1d speed=%d", sp), buf.Bytes(), time.Since(t0), ref)
 	}
-	for _, path := range strings.Split(*ext, ",") {
+	for path := range strings.SplitSeq(*ext, ",") {
 		if path == "" {
 			continue
 		}
@@ -112,7 +112,7 @@ func psnr(a, b *image.NRGBA) float64 {
 			if *opaqueOnly && a.Pix[y*a.Stride+x+3] != 255 {
 				continue
 			}
-			for c := 0; c < 3; c++ {
+			for c := range 3 {
 				d := float64(ra[x+c]) - float64(rb[x+c])
 				se += d * d
 				n++

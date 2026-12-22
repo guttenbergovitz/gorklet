@@ -170,7 +170,7 @@ func ValidateS3Key(raw string) (string, error) {
 	if strings.ContainsAny(key, "\x00\\") || strings.HasPrefix(key, "/") {
 		return "", fmt.Errorf("%w: S3 object key contains forbidden characters", ErrInvalidPath)
 	}
-	for _, seg := range strings.Split(key, "/") {
+	for seg := range strings.SplitSeq(key, "/") {
 		if seg == "" || seg == "." || seg == ".." {
 			return "", fmt.Errorf("%w: S3 object key contains empty or traversal segments", ErrInvalidPath)
 		}

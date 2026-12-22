@@ -22,8 +22,8 @@ func decodeGIFNRGBA(t *testing.T, b []byte) *image.NRGBA {
 func TestEncodeGIFExactPalette(t *testing.T) {
 	src := image.NewNRGBA(image.Rect(0, 0, 16, 8))
 	colours := []color.NRGBA{{200, 30, 30, 255}, {30, 160, 60, 255}, {0, 0, 0, 0}}
-	for y := 0; y < 8; y++ {
-		for x := 0; x < 16; x++ {
+	for y := range 8 {
+		for x := range 16 {
 			src.SetNRGBA(x, y, colours[(x/4+y/4)%3])
 		}
 	}
@@ -32,8 +32,8 @@ func TestEncodeGIFExactPalette(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := decodeGIFNRGBA(t, buf.Bytes())
-	for y := 0; y < 8; y++ {
-		for x := 0; x < 16; x++ {
+	for y := range 8 {
+		for x := range 16 {
 			want := colours[(x/4+y/4)%3]
 			g := got.NRGBAAt(x, y)
 			if want.A == 0 {
@@ -53,8 +53,8 @@ func TestEncodeGIFExactPalette(t *testing.T) {
 // so the decoded image has at most 256 colours and no transparency it did not have.
 func TestEncodeGIFNeuQuantPalette(t *testing.T) {
 	src := image.NewNRGBA(image.Rect(0, 0, 64, 64))
-	for y := 0; y < 64; y++ {
-		for x := 0; x < 64; x++ {
+	for y := range 64 {
+		for x := range 64 {
 			src.SetNRGBA(x, y, color.NRGBA{uint8(x * 4), uint8(y * 4), uint8((x * y) & 0xff), 0xFF})
 		}
 	}
@@ -64,8 +64,8 @@ func TestEncodeGIFNeuQuantPalette(t *testing.T) {
 	}
 	got := decodeGIFNRGBA(t, buf.Bytes())
 	colours := map[color.NRGBA]struct{}{}
-	for y := 0; y < 64; y++ {
-		for x := 0; x < 64; x++ {
+	for y := range 64 {
+		for x := range 64 {
 			colours[got.NRGBAAt(x, y)] = struct{}{}
 			if got.NRGBAAt(x, y).A != 0xFF {
 				t.Fatalf("(%d,%d) lost opacity", x, y)

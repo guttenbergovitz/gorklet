@@ -131,8 +131,8 @@ func animatedFirstFrame(src []byte) (*image.NRGBA, error) {
 	frame := toNRGBA(fimg)
 
 	canvas := image.NewNRGBA(image.Rect(0, 0, canvasW, canvasH))
-	for py := 0; py < h; py++ {
-		for px := 0; px < w; px++ {
+	for py := range h {
+		for px := range w {
 			si := frame.PixOffset(frame.Rect.Min.X+px, frame.Rect.Min.Y+py)
 			var out [4]byte
 			if wantBlend && frameAlpha {
@@ -166,7 +166,7 @@ func blendOverTransparent(p []byte) [4]byte {
 	}
 	scale := (uint32(1) << 24) / a
 	var out [4]byte
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		out[i] = byte(((uint32(p[i]) * a) * scale) >> 24)
 	}
 	out[3] = byte(a)

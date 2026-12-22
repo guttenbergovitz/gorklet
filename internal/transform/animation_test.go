@@ -16,7 +16,7 @@ import (
 func animatedGIF(t *testing.T, frames int) []byte {
 	t.Helper()
 	var g gif.GIF
-	for i := 0; i < frames; i++ {
+	for i := range frames {
 		p := image.NewPaletted(image.Rect(0, 0, 8, 8), color.Palette{color.Black, color.White})
 		for j := range p.Pix {
 			p.Pix[j] = uint8(i % 2)
@@ -115,8 +115,8 @@ func TestFirstFramePlacedAtOffset(t *testing.T) {
 	if b := canvas.Bounds(); b.Dx() != 120 || b.Dy() != 80 {
 		t.Fatalf("canvas %dx%d, want 120x80", b.Dx(), b.Dy())
 	}
-	for y := 0; y < 80; y++ {
-		for x := 0; x < 120; x++ {
+	for y := range 80 {
+		for x := range 120 {
 			got := canvas.NRGBAAt(x, y)
 			var want color.NRGBA
 			if x >= 20 && x < 80 && y >= 10 && y < 50 {

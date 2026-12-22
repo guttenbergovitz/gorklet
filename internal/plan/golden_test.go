@@ -86,9 +86,9 @@ func runGolden(t *testing.T, file string, cfg config.Config) {
 			t.Fatal(err)
 		}
 		p, err := Resolve(cfg, q, "")
-		if strings.HasPrefix(decision, "DENIED") {
+		if after, ok := strings.CutPrefix(decision, "DENIED"); ok {
 			// The decision column carries murklet's HTTP status for the denial.
-			want, convErr := strconv.Atoi(strings.TrimSpace(strings.TrimPrefix(decision, "DENIED")))
+			want, convErr := strconv.Atoi(strings.TrimSpace(after))
 			if convErr != nil {
 				t.Fatalf("%s: bad denial status in %q", query, decision)
 			}

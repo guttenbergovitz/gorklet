@@ -15,7 +15,7 @@ func FuzzParse(f *testing.F) {
 	} {
 		f.Add(s)
 	}
-	f.Fuzz(func(t *testing.T, raw string) {
+	f.Fuzz(func(_ *testing.T, raw string) {
 		q, err := url.ParseQuery(raw)
 		if err != nil {
 			return

@@ -8,8 +8,7 @@ import (
 )
 
 func busyReason(err error) Reason {
-	var b Busy
-	if errors.As(err, &b) {
+	if b, ok := errors.AsType[Busy](err); ok {
 		return b.Reason
 	}
 	return ""

@@ -52,7 +52,7 @@ func tiffOrientation(t []byte) int {
 		return 1
 	}
 	n := int(bo.Uint16(t[ifd : ifd+2]))
-	for k := 0; k < n; k++ {
+	for k := range n {
 		e := ifd + 2 + k*12
 		if e+12 > len(t) {
 			return 1
