@@ -14,7 +14,7 @@ docker run -d --name gorklet \
   -v gorklet-cache:/var/cache/gorklet \
   -e GORKLET_SIGNING_SECRET="$SIGNING_SECRET" \
   -e GORKLET_CLEANUP_TOKEN="$CLEANUP_TOKEN" \
-  ghcr.io/guttenbergovitz/gorklet:1.3.2
+  ghcr.io/guttenbergovitz/gorklet:1.4.0
 ```
 
 Things to notice:
@@ -35,7 +35,7 @@ The same, as a Compose file:
 ```yaml
 services:
   gorklet:
-    image: ghcr.io/guttenbergovitz/gorklet:1.3.2
+    image: ghcr.io/guttenbergovitz/gorklet:1.4.0
     restart: unless-stopped
     ports:
       - "127.0.0.1:9876:9876"

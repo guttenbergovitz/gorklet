@@ -52,7 +52,7 @@ func TestIsForbiddenIP(t *testing.T) {
 }
 
 func TestValidateRemoteURL(t *testing.T) {
-	al := NewHostAllowlist([]string{"cdn.example.com", "127.0.0.1"})
+	al := NewHostAllowlist([]string{"cdn.example.com", "cdn.example.com:8080", "127.0.0.1"})
 	ok := []string{"https://cdn.example.com/a.jpg", "http://cdn.example.com:8080/a.jpg"}
 	for _, u := range ok {
 		if _, err := ValidateRemoteURL(u, al, true); err != nil {

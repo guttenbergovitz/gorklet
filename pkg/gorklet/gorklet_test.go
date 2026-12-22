@@ -92,6 +92,19 @@ func TestTransformAnimatedGIFKeepsFrames(t *testing.T) {
 	if len(g.Image) != 3 {
 		t.Fatalf("frames = %d, want 3", len(g.Image))
 	}
+	// Source frames are solid black, white, black at 40x20; w=10 gives 10x5 frames whose
+	// centre keeps the frame's colour exactly (the palette is black and white only).
+	wantCentre := []color.Color{color.Black, color.White, color.Black}
+	for i, f := range g.Image {
+		if b := f.Bounds(); b.Dx() != 10 || b.Dy() != 5 {
+			t.Fatalf("frame %d is %dx%d, want 10x5", i, b.Dx(), b.Dy())
+		}
+		gr, gg, gb, ga := f.At(f.Bounds().Dx()/2, f.Bounds().Dy()/2).RGBA()
+		wr, wg, wb, wa := wantCentre[i].RGBA()
+		if gr != wr || gg != wg || gb != wb || ga != wa {
+			t.Fatalf("frame %d centre RGBA = (%d,%d,%d,%d), want (%d,%d,%d,%d)", i, gr, gg, gb, ga, wr, wg, wb, wa)
+		}
+	}
 }
 
 func TestTransformAnimatedGIFFrameLimit(t *testing.T) {

@@ -29,6 +29,9 @@ type Server struct {
 	// which take precedence, so they need not sit in the file.
 	SigningSecret string `toml:"signing_secret"`
 	CleanupToken  string `toml:"cleanup_token"`
+	// MetricsToken, when set, is required as a Bearer token on GET /metrics. Empty
+	// leaves the endpoint open. GORKLET_METRICS_TOKEN takes precedence.
+	MetricsToken string `toml:"metrics_token"`
 }
 
 // Cache configures the on-disk variant cache.
@@ -233,6 +236,9 @@ func Parse(data []byte) (Config, error) {
 	if s := os.Getenv("GORKLET_CLEANUP_TOKEN"); s != "" {
 		cfg.Server.CleanupToken = s
 	}
+	if s := os.Getenv("GORKLET_METRICS_TOKEN"); s != "" {
+		cfg.Server.MetricsToken = s
+	}
 	// AWS-standard variables fill in S3 credentials when the file leaves them empty, as in murklet.
 	if cfg.Origins.S3.AccessKeyID == "" {
 		cfg.Origins.S3.AccessKeyID = os.Getenv("AWS_ACCESS_KEY_ID")
@@ -298,8 +304,8 @@ func (c Config) Validate() error {
 	if c.Limits.TransformQueueTimeoutSecs <= 0 {
 		add("limits.transform_queue_timeout_secs must be greater than zero")
 	}
-	if c.Limits.TransformDeadlineSecs <= 0 {
-		add("limits.transform_deadline_secs must be greater than zero")
+	if c.Limits.TransformDeadlineSecs <= 0 || c.Limits.TransformDeadlineSecs > 86400 {
+		add("limits.transform_deadline_secs must be between 1 and 86400")
 	}
 	if p := c.Limits.AnimationPolicy; p != AnimationFirstFrame && p != AnimationPassthrough && p != AnimationResize {
 		add("limits.animation_policy must be %q, %q or %q, got %q", AnimationFirstFrame, AnimationPassthrough, AnimationResize, p)

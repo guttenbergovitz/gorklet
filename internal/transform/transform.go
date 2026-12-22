@@ -32,6 +32,9 @@ var (
 	ErrDeadline = errors.New("transform exceeded its deadline")
 )
 
+// webpMaxDimension is the largest axis libwebp can encode.
+const webpMaxDimension = 16383
+
 // Limits bounds what a source may be and what a transform may produce.
 type Limits struct {
 	MaxSourceDimension int   // per axis, as murklet's max_source_dimension
@@ -49,6 +52,9 @@ type Limits struct {
 // are allocated. The result is upright: EXIF orientation is applied for JPEG, PNG and
 // WebP sources, as murklet does.
 func Decode(src []byte, lim Limits) (*image.NRGBA, error) {
+	if !lim.Deadline.IsZero() && time.Now().After(lim.Deadline) {
+		return nil, ErrDeadline
+	}
 	if err := GuardHeader(src, lim); err != nil {
 		return nil, err
 	}
@@ -130,6 +136,10 @@ func render(src *image.NRGBA, s spec.Spec, wm *image.NRGBA, lim Limits) (*image.
 	}
 	if resizes := s.W > 0 || s.H > 0; resizes && lim.MaxTargetDimension > 0 &&
 		(p.OutW > lim.MaxTargetDimension || p.OutH > lim.MaxTargetDimension) {
+		return nil, "", ErrTooManyPixels
+	}
+	// libwebp cannot encode an axis above 16383; refuse it here, not inside the encoder.
+	if s.Format == spec.WebP && (p.OutW > webpMaxDimension || p.OutH > webpMaxDimension) {
 		return nil, "", ErrTooManyPixels
 	}
 	if p.Crop != nil {

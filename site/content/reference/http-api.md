@@ -14,7 +14,7 @@ against, and it is the one to fix.
 | --- | --- | --- | --- |
 | `GET` | `/load` | `sig` when signing is on | Transform and return an image. |
 | `GET` | `/healthz` | none | Liveness. Returns `ok`. |
-| `GET` | `/metrics` | none | Prometheus text. Only when `metrics_enabled`. |
+| `GET` | `/metrics` | `Authorization: Bearer` when `metrics_token` is set | Prometheus text. Only when `metrics_enabled`. |
 | `POST` | `/cache/purge?url=` | `X-Cache-Cleanup-Token` | Remove one source from the cache. |
 | `POST` | `/cache/cleanup` | `X-Cache-Cleanup-Token` | Clear the cache. |
 

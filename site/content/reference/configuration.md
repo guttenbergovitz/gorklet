@@ -25,6 +25,7 @@ empty. See [ADR 0004](/reference/decisions/).
 | `metrics_enabled` | `true` | Serves `GET /metrics`. Off in the container image. |
 | `log_format` | `"pretty"` | `"pretty"` or `"json"`. |
 | `signing_secret` | unset | HMAC secret for `sig`. Prefer `GORKLET_SIGNING_SECRET`. |
+| `metrics_token` | unset | Bearer token required on `GET /metrics`. Prefer `GORKLET_METRICS_TOKEN`. Unset leaves `/metrics` open; the server logs a warning at startup when it is open on a non-loopback bind. |
 | `cleanup_token` | unset | Token for the cache endpoints. Prefer `GORKLET_CLEANUP_TOKEN`. Unset means the endpoints are closed. |
 
 ## [cache]
@@ -51,7 +52,7 @@ empty. See [ADR 0004](/reference/decisions/).
 | `max_in_flight_source_bytes` | `268435456` (256 MiB) | Raw source bytes held across requests. |
 | `max_in_flight_decoded_bytes` | `1073741824` (1 GiB) | Decoded memory across requests. A still reserves `(source + output) × 8` bytes; an animation is charged per frame. |
 | `transform_queue_timeout_secs` | `10` | Longest wait for a gate slot before `503`. |
-| `transform_deadline_secs` | `30` | Longest run time of one transform once it holds a slot, checked between stages and frames. Exceeding it returns `504`. |
+| `transform_deadline_secs` | `30` | Longest run time of one transform once it holds a slot, checked before decoding and before rendering each image or frame. Exceeding it returns `504`. |
 | `animation_policy` | `"first_frame"` | `"first_frame"`, `"passthrough"` or `"resize"`. See [animations](/guide/animations/). |
 | `max_animation_frames` | `100` | Frame cap for `resize`. Valid range 2 to 1000. |
 
@@ -74,7 +75,7 @@ maximal request always fits.
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `enabled` | `false` | Fetch from remote HTTP(S) hosts. |
-| `allowed_hosts` | `[]` | Hosts that may be fetched. Exact names, or `*.` plus a domain with at least two labels. |
+| `allowed_hosts` | `[]` | Hosts that may be fetched. Exact names, or `*.` plus a domain with at least two labels. Add `:port` for a non-default port; without it only 80 and 443 are reachable. |
 | `timeout_secs` | `15` | Whole-request timeout. |
 | `connect_timeout_secs` | `5` | Connect timeout. |
 | `max_redirects` | `5` | Redirects followed. Each target is checked again. |

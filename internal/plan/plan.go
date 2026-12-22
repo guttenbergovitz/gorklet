@@ -38,13 +38,22 @@ var ErrForbidden = errors.New("forbidden by origin policy")
 
 // Plan is a fully resolved request.
 type Plan struct {
-	Source       string
-	Preset       string // name of the preset applied, if any
-	Spec         spec.Spec
-	Negotiated   bool   // format came from the Accept header
-	Origin       string // OriginLocal or OriginHTTP
-	Key          spec.CacheKey
-	CacheControl string // response header: the origin policy's override, else the server default
+	Source     string
+	Preset     string // name of the preset applied, if any
+	Spec       spec.Spec
+	Negotiated bool // format came from the Accept header
+	// Transformed reports whether the request changes the image: a preset, a transform
+	// parameter other than f, or a watermark (including the origin's default).
+	Transformed bool
+	// MaxTarget is the largest output axis this origin allows: the global cap, or the
+	// origin's max_target_dimension when that is lower. Transforms check derived axes against it.
+	MaxTarget int
+	// FormatRequested reports whether f was given. Under passthrough the server
+	// compares it with the source's animated format.
+	FormatRequested bool
+	Origin          string // OriginLocal or OriginHTTP
+	Key             spec.CacheKey
+	CacheControl    string // response header: the origin policy's override, else the server default
 
 	allowed []spec.Format // the origin's allowed_formats, empty when all are allowed
 }
@@ -108,6 +117,7 @@ func Resolve(cfg config.Config, q url.Values, accept string) (Plan, error) {
 	}
 
 	maxDim := effectiveMaxDimension(cfg, pol)
+	p.MaxTarget = maxDim
 	base := spec.Default()
 	presetDPR := 100
 	if preset != "" {
@@ -159,6 +169,8 @@ func Resolve(cfg config.Config, q url.Values, accept string) (Plan, error) {
 	}
 
 	p.Spec = sp
+	p.FormatRequested = q.Get("f") != ""
+	p.Transformed = p.Preset != "" || hasTransformOverridesExceptFormat(q) || sp.Watermark != nil
 	p.Key = spec.Key(p.Origin, p.Source, sp)
 	p.CacheControl = cfg.Server.CacheControl
 	if pol.CacheControl != "" {
@@ -170,6 +182,16 @@ func Resolve(cfg config.Config, q url.Values, accept string) (Plan, error) {
 
 // hasTransformOverrides reports whether any transform parameter is set, as
 // murklet's has_transform_overrides does. url and preset do not count.
+// hasTransformOverridesExceptFormat is hasTransformOverrides without f.
+func hasTransformOverridesExceptFormat(q url.Values) bool {
+	for _, k := range transformKeys {
+		if k != "f" && q.Get(k) != "" {
+			return true
+		}
+	}
+	return false
+}
+
 func hasTransformOverrides(q url.Values) bool {
 	for _, k := range transformKeys {
 		if q.Get(k) != "" {

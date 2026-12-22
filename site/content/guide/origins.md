@@ -40,6 +40,9 @@ HTTP origins are off by default, and **deny by default** once enabled: a host mu
 - An entry is an exact host name, or `*.` followed by a domain with at least two labels.
   `*.com` and similar single-label wildcards are refused at startup, because they would allow
   most of the internet.
+- An entry may name a port: `cdn.example.com:8443`. Without one, only the default ports 80 and
+  443 are reachable. A URL on any other port gets `403`, even when its host is listed. This keeps
+  an allowed name from being used to probe services on other ports.
 - The host is resolved once, and the connection is made to that address (DNS pinning). A
   second lookup cannot send the connection somewhere else.
 - Redirects are followed up to `max_redirects`, and each target is checked against the

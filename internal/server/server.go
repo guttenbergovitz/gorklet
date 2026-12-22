@@ -4,6 +4,7 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"image"
 	"log/slog"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -96,6 +98,10 @@ func build(cfg config.Config, mutate bool) (*Server, error) {
 			return nil, err
 		}
 		c = fs.WithRetention(retention(cfg.Cache))
+		// Startup, before any request: no write is in flight, so leftovers are safe to remove.
+		if err = c.RemoveOrphanTemps(time.Now()); err != nil {
+			return nil, err
+		}
 		// The animation policy is part of the marker: switching it changes the bytes
 		// produced for animated GIFs under an unchanged key, so the cache is cleared.
 		var removed int64
@@ -168,7 +174,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /cache/cleanup", s.cleanup)
 	mux.HandleFunc("POST /cache/purge", s.purge)
 	if s.cfg.Server.MetricsEnabled {
-		mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, _ *http.Request) {
+		mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, r *http.Request) {
+			if !s.metricsAuthorized(r) {
+				w.Header().Set("WWW-Authenticate", `Bearer realm="metrics"`)
+				http.Error(w, "metrics token required", http.StatusUnauthorized)
+				return
+			}
 			w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 			s.metrics.Write(w)
 		})
@@ -317,12 +328,16 @@ func (s *Server) produce(ctx context.Context, p plan.Plan) (*rendition, error) {
 		return nil, err
 	}
 	defer releaseTransform()
+	// One deadline for the whole transform, counted from the moment the slot is held.
+	lim := s.transformLimits(p)
 
-	if s.cfg.Limits.AnimationPolicy == config.AnimationPassthrough {
+	// Passthrough returns a bare request's animation unchanged, as murklet does. A
+	// request that transforms the image is honoured: it goes through the normal path.
+	if s.cfg.Limits.AnimationPolicy == config.AnimationPassthrough && !p.Transformed {
 		if err = transform.GuardHeader(raw, limitsOf(s.cfg.Limits)); err != nil {
 			return nil, err
 		}
-		if f, ok := transform.AnimatedFormat(raw); ok {
+		if f, ok := transform.AnimatedFormat(raw); ok && (!p.FormatRequested || p.Spec.Format == f) {
 			// Passthrough returns the source format, so the policy applies to it too.
 			if !p.FormatPermitted(f) {
 				return nil, fmt.Errorf("%w: output format %q is not permitted for origin '%s'", plan.ErrForbidden, f, p.Origin)
@@ -365,14 +380,14 @@ func (s *Server) produce(ctx context.Context, p plan.Plan) (*rendition, error) {
 	var res2 transform.Result
 	origW, origH := dw, dh
 	if frames > 1 {
-		res2, err = transform.ProcessAnimatedGIF(raw, p.Spec, wm, s.transformLimits(), s.cfg.Limits.MaxAnimationFrames)
+		res2, err = transform.ProcessAnimatedGIF(raw, p.Spec, wm, lim, s.cfg.Limits.MaxAnimationFrames)
 	} else {
 		var img *image.NRGBA
-		if img, err = transform.Decode(raw, s.transformLimits()); err != nil {
+		if img, err = transform.Decode(raw, lim); err != nil {
 			return nil, err
 		}
 		origW, origH = img.Bounds().Dx(), img.Bounds().Dy()
-		res2, err = transform.Process(img, p.Spec, wm, s.transformLimits())
+		res2, err = transform.Process(img, p.Spec, wm, lim)
 	}
 	if err != nil {
 		return nil, err
@@ -553,11 +568,32 @@ func (s *Server) sweepOnce() {
 }
 
 // cleanupAuthorized checks the shared cleanup token. Without a configured token
+// metricsAuthorized accepts every request when no metrics_token is configured, and
+// otherwise requires "Authorization: Bearer <metrics_token>".
+func (s *Server) metricsAuthorized(r *http.Request) bool {
+	tok := s.cfg.Server.MetricsToken
+	if tok == "" {
+		return true
+	}
+	const prefix = "Bearer "
+	got := r.Header.Get("Authorization")
+	if !strings.HasPrefix(got, prefix) {
+		got = ""
+	} else {
+		got = strings.TrimPrefix(got, prefix)
+	}
+	a, b := sha256.Sum256([]byte(tok)), sha256.Sum256([]byte(got))
+	return subtle.ConstantTimeCompare(a[:], b[:]) == 1
+}
+
 // the endpoints are closed, as in murklet.
 func (s *Server) cleanupAuthorized(r *http.Request) bool {
 	tok := s.cfg.Server.CleanupToken
 	got := r.Header.Get("X-Cache-Cleanup-Token")
-	return tok != "" && subtle.ConstantTimeCompare([]byte(tok), []byte(got)) == 1
+	// Compare fixed-length digests: ConstantTimeCompare returns at once on a length
+	// mismatch, which would leak the token's length.
+	a, b := sha256.Sum256([]byte(tok)), sha256.Sum256([]byte(got))
+	return tok != "" && subtle.ConstantTimeCompare(a[:], b[:]) == 1
 }
 
 // purge handles POST /cache/purge?url=, which requires the url.
@@ -653,13 +689,7 @@ func statusLabel(code int) string {
 
 // errStatus maps a plan error to an HTTP status.
 func errStatus(err error) int {
-	switch {
-	case errors.Is(err, plan.ErrRemoteDisabled), errors.Is(err, plan.ErrLocalDisabled), errors.Is(err, plan.ErrS3Disabled), errors.Is(err, plan.ErrForbidden):
-		return http.StatusForbidden
-	case errors.Is(err, origin.ErrInvalidPath), errors.Is(err, spec.ErrInvalid):
-		return http.StatusBadRequest
-	}
-	return http.StatusInternalServerError
+	return plan.HTTPStatus(err)
 }
 
 // transformStatus maps a fetch, decode or encode error to an HTTP status.
@@ -763,8 +793,9 @@ func isBusy(err error) bool {
 
 // limitsOf maps the configured source and output bounds onto the transform package.
 // transformLimits returns the limits for one transform, with its run-time deadline.
-func (s *Server) transformLimits() transform.Limits {
+func (s *Server) transformLimits(p plan.Plan) transform.Limits {
 	l := limitsOf(s.cfg.Limits)
+	l.MaxTargetDimension = p.MaxTarget
 	l.Deadline = time.Now().Add(time.Duration(s.cfg.Limits.TransformDeadlineSecs) * time.Second)
 	return l
 }
@@ -798,6 +829,13 @@ func checkCacheDirOverlap(cacheDir, originRoot string) error {
 // resolveExisting resolves symlinks in the longest existing prefix of p, so a
 // cache directory that does not exist yet is still compared by its real location.
 func resolveExisting(p string) (string, error) {
+	return resolveHops(p, 0)
+}
+
+// maxLinkHops bounds symlink chains, so a loop is an error rather than a hang.
+const maxLinkHops = 40
+
+func resolveHops(p string, hops int) (string, error) {
 	abs, err := filepath.Abs(p)
 	if err != nil {
 		return "", err
@@ -806,6 +844,21 @@ func resolveExisting(p string) (string, error) {
 	for cur := abs; ; {
 		if resolved, err := filepath.EvalSymlinks(cur); err == nil {
 			return filepath.Join(append([]string{resolved}, reverse(rest)...)...), nil
+		}
+		// A dangling link is not resolved by EvalSymlinks. Follow its target by hand,
+		// so the check sees where a later MkdirAll would create the directory.
+		if fi, lerr := os.Lstat(cur); lerr == nil && fi.Mode()&os.ModeSymlink != 0 {
+			if hops >= maxLinkHops {
+				return "", errors.New("cache.dir: too many symbolic links")
+			}
+			target, rerr := os.Readlink(cur)
+			if rerr != nil {
+				return "", rerr
+			}
+			if !filepath.IsAbs(target) {
+				target = filepath.Join(filepath.Dir(cur), target)
+			}
+			return resolveHops(filepath.Join(append([]string{target}, reverse(rest)...)...), hops+1)
 		}
 		parent := filepath.Dir(cur)
 		if parent == cur {

@@ -285,7 +285,8 @@ func TestAnimationPassthroughServesOriginal(t *testing.T) {
 	s.cfg.Limits.AnimationPolicy = config.AnimationPassthrough
 	h := s.Handler()
 
-	miss := get(t, h, "/load?url=anim.gif&w=4&f=png", nil)
+	// A bare request returns the animation unchanged and caches it under its own key.
+	miss := get(t, h, "/load?url=anim.gif&f=gif", nil)
 	if miss.Code != http.StatusOK || miss.Header().Get("Content-Type") != "image/gif" {
 		t.Fatalf("passthrough: status %d type %q", miss.Code, miss.Header().Get("Content-Type"))
 	}
@@ -295,10 +296,19 @@ func TestAnimationPassthroughServesOriginal(t *testing.T) {
 	if miss.Header().Get("X-Cache") != "MISS" {
 		t.Fatalf("first request: %s", miss.Header().Get("X-Cache"))
 	}
-	// Stored under the key of the returned format (same size parameters), so asking for gif now hits.
-	hit := get(t, h, "/load?url=anim.gif&w=4&f=gif", nil)
+	hit := get(t, h, "/load?url=anim.gif&f=gif", nil)
 	if hit.Header().Get("X-Cache") != "HIT" || !bytes.Equal(hit.Body.Bytes(), gifBytes) {
-		t.Fatalf("gif request after passthrough: %s", hit.Header().Get("X-Cache"))
+		t.Fatalf("bare request after passthrough: %s", hit.Header().Get("X-Cache"))
+	}
+	// A transforming request is honoured: it must not receive the original bytes, and it
+	// must not reuse the bare request's cache entry (the cache-poisoning case).
+	resized := get(t, h, "/load?url=anim.gif&w=4&f=png", nil)
+	if resized.Header().Get("Content-Type") != "image/png" || bytes.Equal(resized.Body.Bytes(), gifBytes) {
+		t.Fatalf("transforming request was passed through: type %q", resized.Header().Get("Content-Type"))
+	}
+	again := get(t, h, "/load?url=anim.gif&w=4&f=gif", nil)
+	if bytes.Equal(again.Body.Bytes(), gifBytes) {
+		t.Fatal("w=4 request was answered with the bare passthrough entry")
 	}
 }
 

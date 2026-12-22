@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
-	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -19,8 +19,30 @@ var ErrForbiddenIP = errors.New("remote host resolved to a forbidden IP address"
 // HostAllowlist is the explicit set of hosts an HTTP origin may fetch from.
 // The zero value denies every host.
 type HostAllowlist struct {
-	exact    []string
-	suffixes []string // "*.example.com" is stored as "example.com"
+	exact    []hostRule
+	suffixes []hostRule // "*.example.com" is stored as "example.com"
+}
+
+// hostRule is one allowlist entry. port "" means the default ports only (80 and 443);
+// otherwise the entry admits only that port.
+type hostRule struct {
+	name string
+	port string
+}
+
+// splitEntry separates "host" or "host:port". The port must be 1 to 65535; a malformed
+// port makes the whole entry invalid, so it is dropped with the other bad entries.
+func splitEntry(t string) (name, port string, ok bool) {
+	name, port = t, ""
+	if i := strings.LastIndexByte(t, ':'); i >= 0 {
+		name, port = t[:i], t[i+1:]
+		n, err := strconv.Atoi(port)
+		if err != nil || n < 1 || n > 65535 || strings.Contains(port, "+") {
+			return "", "", false
+		}
+		port = strconv.Itoa(n)
+	}
+	return name, port, name != ""
 }
 
 // NewHostAllowlist builds an allowlist from exact hosts ("cdn.example.com") and
@@ -33,14 +55,18 @@ func NewHostAllowlist(entries []string) HostAllowlist {
 		if t == "" {
 			continue
 		}
-		if suffix, ok := strings.CutPrefix(t, "*."); ok {
+		name, port, ok := splitEntry(t)
+		if !ok {
+			continue
+		}
+		if suffix, isWild := strings.CutPrefix(name, "*."); isWild {
 			s := strings.ToLower(suffix)
 			// "*.com" would admit every .com host. Require at least two labels.
 			if strings.Contains(s, ".") && !strings.Contains(s, "*") && !strings.HasPrefix(s, ".") && !strings.HasSuffix(s, ".") {
-				a.suffixes = append(a.suffixes, s)
+				a.suffixes = append(a.suffixes, hostRule{name: s, port: port})
 			}
-		} else if !strings.Contains(t, "*") {
-			a.exact = append(a.exact, strings.ToLower(t))
+		} else if !strings.Contains(name, "*") {
+			a.exact = append(a.exact, hostRule{name: strings.ToLower(name), port: port})
 		}
 	}
 	return a
@@ -49,18 +75,40 @@ func NewHostAllowlist(entries []string) HostAllowlist {
 // Len reports how many valid patterns the allowlist holds.
 func (a HostAllowlist) Len() int { return len(a.exact) + len(a.suffixes) }
 
-// Allowed reports whether host matches a pattern. A wildcard needs a dot
-// boundary, so "evilexample.com" never matches "*.example.com".
+// Allowed reports whether host matches an entry's name, whatever its port. A wildcard
+// needs a dot boundary, so "evilexample.com" never matches "*.example.com". Requests
+// use AllowedURL, which also checks the port.
 func (a HostAllowlist) Allowed(host string) bool {
+	return a.match(host, "", false)
+}
+
+// AllowedURL reports whether a request to host on port is permitted. port is the
+// number from the URL, or the scheme's default when the URL names none.
+func (a HostAllowlist) AllowedURL(host, port string) bool {
+	return a.match(host, port, true)
+}
+
+func (a HostAllowlist) match(host, port string, checkPort bool) bool {
 	h := strings.ToLower(strings.TrimRight(strings.TrimSpace(host), "."))
 	if h == "" {
 		return false
 	}
-	if slices.Contains(a.exact, h) {
-		return true
+	ok := func(r hostRule) bool {
+		if !checkPort {
+			return true
+		}
+		if r.port == "" {
+			return port == "80" || port == "443"
+		}
+		return port == r.port
 	}
-	for _, s := range a.suffixes {
-		if len(h) > len(s) && strings.HasSuffix(h, s) && h[len(h)-len(s)-1] == '.' {
+	for _, r := range a.exact {
+		if r.name == h && ok(r) {
+			return true
+		}
+	}
+	for _, r := range a.suffixes {
+		if len(h) > len(r.name) && strings.HasSuffix(h, r.name) && h[len(h)-len(r.name)-1] == '.' && ok(r) {
 			return true
 		}
 	}
@@ -72,6 +120,11 @@ func (a HostAllowlist) Allowed(host string) bool {
 // call offline (explain, test-policy). The dialer repeats the IP check on
 // every resolved address when enforceIP is set.
 func ValidateRemoteURL(raw string, allow HostAllowlist, enforceIP bool) (*url.URL, error) {
+	return validateRemoteURL(raw, allow, enforceIP, false)
+}
+
+// validateRemoteURL is ValidateRemoteURL; anyPort skips the port rule, for tests only.
+func validateRemoteURL(raw string, allow HostAllowlist, enforceIP, anyPort bool) (*url.URL, error) {
 	// Reject backslashes and control characters before parsing, so a parser
 	// difference cannot smuggle a host past the checks (e.g. `host\@127.0.0.1`).
 	if strings.ContainsRune(raw, '\\') || strings.IndexFunc(raw, isControl) >= 0 {
@@ -96,7 +149,17 @@ func ValidateRemoteURL(raw string, allow HostAllowlist, enforceIP bool) (*url.UR
 			return nil, ErrForbiddenIP
 		}
 	}
-	if !allow.Allowed(host) {
+	port := u.Port()
+	if port == "" {
+		port = "80"
+		if u.Scheme == "https" {
+			port = "443"
+		}
+	}
+	if !anyPort && !allow.AllowedURL(host, port) {
+		return nil, ErrHostNotAllowed
+	}
+	if anyPort && !allow.Allowed(host) {
 		return nil, ErrHostNotAllowed
 	}
 	return u, nil
@@ -132,6 +195,8 @@ func isForbiddenIPv4(ip net.IP) bool {
 		return true
 	case a == 192 && b == 168: // 192.168.0.0/16
 		return true
+	case a == 192 && b == 88 && c == 99: // 192.88.99.0/24 deprecated 6to4 relay anycast
+		return true
 	case a == 198 && (b == 18 || b == 19): // 198.18.0.0/15 benchmarking
 		return true
 	case a == 198 && b == 51 && c == 100: // TEST-NET-2
@@ -152,6 +217,8 @@ func isForbiddenIPv6(ip net.IP) bool {
 	case s0&0xfe00 == 0xfc00: // fc00::/7 unique local
 		return true
 	case s0&0xffc0 == 0xfe80: // fe80::/10 link-local
+		return true
+	case s0&0xffc0 == 0xfec0: // fec0::/10 deprecated site-local
 		return true
 	case s0 == 0x0100 && s1 == 0 && ip[4] == 0 && ip[5] == 0 && ip[6] == 0 && ip[7] == 0: // 100::/64 discard
 		return true

@@ -85,14 +85,22 @@ func serve(args []string) int {
 		return 1
 	}
 
+	if cfg.MetricsExposed() {
+		slog.Warn("metrics are served without metrics_token on a non-loopback address", "bind", cfg.Server.Bind)
+	}
 	sweepCtx, stopSweeps := context.WithCancel(context.Background())
 	defer stopSweeps()
 	go srv.RunSweeps(sweepCtx)
 
+	// A transform may run for transform_deadline_secs once it holds a slot, so the write
+	// window and the shutdown grace must outlast it. Otherwise shutdown cuts in-flight work.
+	deadline := time.Duration(cfg.Limits.TransformDeadlineSecs) * time.Second
 	httpSrv := &http.Server{
 		Addr:              cfg.Server.Bind,
 		Handler:           srv.Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		WriteTimeout:      deadline + 60*time.Second,
 	}
 	errc := make(chan error, 1)
 	go func() {
@@ -113,9 +121,11 @@ func serve(args []string) int {
 		}
 	case <-stop:
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), deadline+5*time.Second)
 	defer cancel()
-	_ = httpSrv.Shutdown(ctx)
+	if err := httpSrv.Shutdown(ctx); err != nil {
+		slog.Error("shutdown", "err", err)
+	}
 	return 0
 }
 

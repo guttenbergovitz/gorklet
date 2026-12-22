@@ -11,6 +11,7 @@ in the repository. The releases page has the notes for each tag and the binaries
 
 | Version | Date | Headline |
 | --- | --- | --- |
+| 1.4.0 | 2026-12-22 | Metrics token; allowlist ports 80 and 443 by default; passthrough honours transforms; WebP axis refused; deadline and timeout fixes. See the changelog. |
 | 1.3.2 | 2026-12-22 | Doc comments on the internal packages. No behaviour change. |
 | 1.3.1 | 2026-12-22 | Internal refactor to current Go idioms. No behaviour change. |
 | 1.3.0 | 2026-12-22 | `transform_deadline_secs`: a transform past its deadline returns `504`. Library animation memory cap (`MaxDecodedBytes`). |

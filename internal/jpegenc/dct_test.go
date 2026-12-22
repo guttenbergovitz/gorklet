@@ -7,6 +7,21 @@ import (
 )
 
 // naiveQuantise is the straightforward separable DCT, kept as the reference.
+// The reference table for the naive DCT the fast path is checked against.
+// cosTable[x][u] = C(u)/2 * cos((2x+1)uπ/16), so the 2-D DCT is two 1-D passes.
+var cosTable = func() (t [8][8]float64) {
+	for x := range 8 {
+		for u := range 8 {
+			c := 1.0
+			if u == 0 {
+				c = 1 / math.Sqrt2
+			}
+			t[x][u] = c / 2 * math.Cos(float64((2*x+1)*u)*math.Pi/16)
+		}
+	}
+	return t
+}()
+
 func naiveQuantise(blk *[64]float64, qt *[64]int32) [64]int32 {
 	var tmp [64]float64
 	for y := range 8 {

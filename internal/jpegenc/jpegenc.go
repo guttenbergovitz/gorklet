@@ -32,20 +32,6 @@ const (
 	huffChrAC
 )
 
-// cosTable[x][u] = C(u)/2 * cos((2x+1)uπ/16), so the 2-D DCT is two 1-D passes.
-var cosTable = func() (t [8][8]float64) {
-	for x := range 8 {
-		for u := range 8 {
-			c := 1.0
-			if u == 0 {
-				c = 1 / math.Sqrt2
-			}
-			t[x][u] = c / 2 * math.Cos(float64((2*x+1)*u)*math.Pi/16)
-		}
-	}
-	return t
-}()
-
 // Encode writes img as a baseline JPEG at quality 1..100 (clamped). Alpha is
 // ignored: the caller decides how to treat transparency.
 func Encode(w io.Writer, img image.Image, quality int) error {

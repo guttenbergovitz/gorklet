@@ -149,3 +149,38 @@ func pruneEmptyDirs(root string) {
 		_ = os.Remove(shardPath)
 	}
 }
+
+// orphanTempAge is how old a .tmp-* file must be before RemoveOrphanTemps deletes it.
+const orphanTempAge = time.Hour
+
+// RemoveOrphanTemps deletes .tmp-* files that a crash between CreateTemp and rename left
+// behind. Call it at startup, before any write is in flight: Evict must not touch them,
+// because a live write is one of them. collectEntries skips dot-prefixed names, so the
+// TTL and size sweeps never reclaim them otherwise.
+func (c *FS) RemoveOrphanTemps(now time.Time) error {
+	root := c.root
+	return filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				return nil
+			}
+			return err
+		}
+		if d.IsDir() || !strings.HasPrefix(d.Name(), ".tmp-") {
+			return nil
+		}
+		info, err := d.Info()
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if now.Sub(info.ModTime()) >= orphanTempAge {
+			if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+		}
+		return nil
+	})
+}
