@@ -7,6 +7,18 @@ All notable changes to this project are documented here. The format follows
 Before 1.0.0, minor versions may change configuration and behaviour. Parity with
 murklet is the compatibility target, and every known difference is listed in PLAN.md.
 
+## [1.2.2] - 2026-12-22
+
+### Fixed
+
+- `gorklet -check` no longer touches the cache. It runs the same validation as startup, without clearing entries when the render or watermark marker differs.
+- Startup refuses a `cache.dir` that equals, lies inside, or contains the local origin root (symlinks resolved). Cleanup deletes two-hex-digit directories under `cache.dir`, so an overlap could delete source files.
+- Compatibility harness: golden denial rows carry murklet's HTTP status, checked against gorklet's refusal class.
+
+### Changed
+
+- Documentation site reports version 1.2.2.
+
 ## [1.2.1] - 2026-12-22
 
 ### Fixed
@@ -279,6 +291,7 @@ First release. A Go implementation of murklet's HTTP contract and cache layout.
 - Resampling is scalar Go without SIMD, so it is slower than murklet's SIMD resize.
 - Animated resize is not implemented (murklet does not implement it either; see ADR 0001).
 
+[1.2.2]: https://github.com/guttenbergovitz/gorklet/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/guttenbergovitz/gorklet/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/guttenbergovitz/gorklet/compare/v1.1.4...v1.2.0
 [1.1.4]: https://github.com/guttenbergovitz/gorklet/compare/v1.1.3...v1.1.4
