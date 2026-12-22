@@ -85,6 +85,9 @@ func serve(args []string) int {
 		return 1
 	}
 
+	if cfg.MetricsExposed() {
+		slog.Warn("metrics are served without metrics_token on a non-loopback address", "bind", cfg.Server.Bind)
+	}
 	sweepCtx, stopSweeps := context.WithCancel(context.Background())
 	defer stopSweeps()
 	go srv.RunSweeps(sweepCtx)

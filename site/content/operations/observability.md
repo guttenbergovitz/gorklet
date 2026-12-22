@@ -7,7 +7,7 @@ weight = 2
 ## Metrics
 
 Enabled with `metrics_enabled = true` in `[server]` (on by default outside the container), served
-at `GET /metrics` in the Prometheus text format.
+at `GET /metrics` in the Prometheus text format. Set `metrics_token` (or `GORKLET_METRICS_TOKEN`) to require it as a Bearer token; the Prometheus `bearer_token` setting sends it. Without a token the endpoint is open, and gorklet logs a warning at startup when that happens on a non-loopback address.
 
 | Metric | Type | Labels | Meaning |
 | --- | --- | --- | --- |
