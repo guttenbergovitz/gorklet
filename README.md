@@ -47,6 +47,7 @@ The short version of the reference:
 | Endpoints | `GET /load`, `GET /healthz`, `GET /metrics`, `POST /cache/purge`, `POST /cache/cleanup` |
 | Formats out | JPEG, PNG, GIF, WebP, AVIF |
 | Formats in | JPEG, PNG, GIF, WebP. Animations follow `animation_policy`; frame-by-frame resize is for GIF output |
+| Presets | `preset=<name>` from `[presets.<name>]`; an origin can accept only presets (`presets_only`), which suits public hosting |
 | Config | `gorklet.toml`, strict: unknown keys are errors |
 | Secrets | `GORKLET_SIGNING_SECRET`, `GORKLET_CLEANUP_TOKEN`, `AWS_*` |
 
