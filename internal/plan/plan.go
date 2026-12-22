@@ -181,6 +181,8 @@ var transformKeys = []string{
 	"grayscale", "invert", "blur", "sharpen", "brightness", "contrast", "saturation",
 	"hue", "gamma", "sepia", "tint", "duotone", "posterize", "threshold", "pixelate",
 	"vignette", "wm", "wm_pos", "wm_opacity", "wm_scale",
+	// Aliases feed the same fields in murklet, so they count as overrides too.
+	"mono", "monochrome", "watermark", "greyscale", "negative",
 }
 
 // presetAllowed is true when allowed_presets is empty or lists name.
