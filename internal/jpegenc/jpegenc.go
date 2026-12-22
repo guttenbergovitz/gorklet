@@ -113,6 +113,12 @@ func (e *encoder) write(p []byte) {
 	}
 }
 
+func (e *encoder) writeByte(b byte) {
+	if e.err == nil {
+		e.err = e.w.WriteByte(b)
+	}
+}
+
 func (e *encoder) marker(m byte) { e.write([]byte{0xFF, m}) }
 
 func (e *encoder) dqt(qt *[2][64]int32) {
@@ -180,9 +186,9 @@ func (e *encoder) emit(bits uint32, n uint) {
 	e.nbits += n
 	for e.nbits >= 8 {
 		b := byte(e.acc >> (e.nbits - 8))
-		e.write([]byte{b})
+		e.writeByte(b)
 		if b == 0xFF {
-			e.write([]byte{0x00}) // byte stuffing
+			e.writeByte(0x00) // byte stuffing
 		}
 		e.nbits -= 8
 	}
@@ -273,26 +279,29 @@ func (e *encoder) encodeScan(img image.Image) {
 	}
 }
 
-// quantise computes the DCT of a level-shifted 8x8 block and quantises it into zig-zag order.
+// aanScale[k] scales the AAN outputs so that the quantiser divisor folds them in.
+var aanScale = [8]float64{1.0, 1.387039845, 1.306562965, 1.175875602, 1.0, 0.785694958, 0.541196100, 0.275899379}
+
+// quantise computes the forward DCT of a level-shifted block with the AAN
+// (Arai, Agui, Nakajima) factorisation, as libjpeg's float DCT does, and
+// quantises it into zig-zag order. The divisor carries the AAN scale factors.
 func (e *encoder) quantise(blk *[64]float64, table int) *[64]int32 {
-	var tmp [64]float64
-	for y := 0; y < 8; y++ {
-		for u := 0; u < 8; u++ {
-			s := 0.0
-			for x := 0; x < 8; x++ {
-				s += blk[y*8+x] * cosTable[x][u]
-			}
-			tmp[y*8+u] = s
-		}
+	var ws [64]float64
+	for r := 0; r < 8; r++ {
+		fdct1D(blk[r*8:r*8+8], ws[r*8:r*8+8])
 	}
 	var out [64]int32
-	for v := 0; v < 8; v++ {
-		for u := 0; u < 8; u++ {
-			s := 0.0
-			for y := 0; y < 8; y++ {
-				s += tmp[y*8+u] * cosTable[y][v]
-			}
-			out[v*8+u] = int32(math.Round(s / float64(e.qt[table][v*8+u])))
+	for c := 0; c < 8; c++ {
+		var col [8]float64
+		for r := 0; r < 8; r++ {
+			col[r] = ws[r*8+c]
+		}
+		var res [8]float64
+		fdct1D(col[:], res[:])
+		for r := 0; r < 8; r++ {
+			n := r*8 + c
+			div := float64(e.qt[table][n]) * aanScale[r] * aanScale[c] * 8
+			out[n] = int32(math.Round(res[r] / div))
 		}
 	}
 	var zz [64]int32
@@ -302,8 +311,45 @@ func (e *encoder) quantise(blk *[64]float64, table int) *[64]int32 {
 	return &zz
 }
 
-// rgb8 returns the 8-bit colour at (x, y). Alpha is not applied: callers pass
-// opaque images or accept the premultiplied value of other types.
+// fdct1D is the AAN forward transform of 8 contiguous values: out[i] is the
+// i-th frequency of in.
+func fdct1D(in, out []float64) {
+	d0, d1, d2, d3 := in[0], in[1], in[2], in[3]
+	d4, d5, d6, d7 := in[4], in[5], in[6], in[7]
+	tmp0 := d0 + d7
+	tmp7 := d0 - d7
+	tmp1 := d1 + d6
+	tmp6 := d1 - d6
+	tmp2 := d2 + d5
+	tmp5 := d2 - d5
+	tmp3 := d3 + d4
+	tmp4 := d3 - d4
+
+	tmp10 := tmp0 + tmp3
+	tmp13 := tmp0 - tmp3
+	tmp11 := tmp1 + tmp2
+	tmp12 := tmp1 - tmp2
+	out[0] = tmp10 + tmp11
+	out[4] = tmp10 - tmp11
+	z1 := (tmp12 + tmp13) * 0.707106781
+	out[2] = tmp13 + z1
+	out[6] = tmp13 - z1
+
+	tmp10 = tmp4 + tmp5
+	tmp11 = tmp5 + tmp6
+	tmp12 = tmp6 + tmp7
+	z5 := (tmp10 - tmp12) * 0.382683433
+	z2 := 0.541196100*tmp10 + z5
+	z4 := 1.306562965*tmp12 + z5
+	z3 := tmp11 * 0.707106781
+	z11 := tmp7 + z3
+	z13 := tmp7 - z3
+	out[5] = z13 + z2
+	out[3] = z13 - z2
+	out[1] = z11 + z4
+	out[7] = z11 - z4
+}
+
 func rgb8(img image.Image, x, y int) (r, g, b uint8) {
 	if rgba, ok := img.(*image.RGBA); ok {
 		i := rgba.PixOffset(x, y)
