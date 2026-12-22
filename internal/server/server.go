@@ -320,11 +320,13 @@ func (s *Server) produce(ctx context.Context, p plan.Plan) (*rendition, error) {
 	// One deadline for the whole transform, counted from the moment the slot is held.
 	lim := s.transformLimits()
 
-	if s.cfg.Limits.AnimationPolicy == config.AnimationPassthrough {
+	// Passthrough returns a bare request's animation unchanged, as murklet does. A
+	// request that transforms the image is honoured: it goes through the normal path.
+	if s.cfg.Limits.AnimationPolicy == config.AnimationPassthrough && !p.Transformed {
 		if err = transform.GuardHeader(raw, limitsOf(s.cfg.Limits)); err != nil {
 			return nil, err
 		}
-		if f, ok := transform.AnimatedFormat(raw); ok {
+		if f, ok := transform.AnimatedFormat(raw); ok && (!p.FormatRequested || p.Spec.Format == f) {
 			// Passthrough returns the source format, so the policy applies to it too.
 			if !p.FormatPermitted(f) {
 				return nil, fmt.Errorf("%w: output format %q is not permitted for origin '%s'", plan.ErrForbidden, f, p.Origin)
