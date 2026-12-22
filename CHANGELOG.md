@@ -7,6 +7,17 @@ All notable changes to this project are documented here. The format follows
 Before 1.0.0, minor versions may change configuration and behaviour. Parity with
 murklet is the compatibility target, and every known difference is listed in PLAN.md.
 
+## [1.1.0] - 2026-12-22
+
+### Added
+
+- `pkg/gorklet`: public Go package. `Transform(src, query, Limits)` uses the server's query syntax and returns encoded bytes and dimensions. `DefaultLimits()` mirrors the server defaults. Watermarks are refused in the library. No internal types appear in the API (ADR 0008).
+
+### Notes
+
+- Additive: the server, configuration, HTTP contract and binary are unchanged.
+- Importable with `go get github.com/guttenbergovitz/gorklet@v1.1.0`. Requires Go 1.27.5.
+
 ## [1.0.0] - 2026-12-22
 
 First stable release. No behaviour changes since 0.1.9.
@@ -220,6 +231,7 @@ First release. A Go implementation of murklet's HTTP contract and cache layout.
 - Resampling is scalar Go without SIMD, so it is slower than murklet's SIMD resize.
 - Animated resize is not implemented (murklet does not implement it either; see ADR 0001).
 
+[1.1.0]: https://github.com/guttenbergovitz/gorklet/releases/tag/v1.1.0
 [1.0.0]: https://github.com/guttenbergovitz/gorklet/releases/tag/v1.0.0
 [0.1.9]: https://github.com/guttenbergovitz/gorklet/releases/tag/v0.1.9
 [0.1.8]: https://github.com/guttenbergovitz/gorklet/releases/tag/v0.1.8
