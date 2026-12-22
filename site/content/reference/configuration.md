@@ -31,7 +31,7 @@ empty. See [ADR 0004](/reference/decisions/).
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `dir` | `"./cache"` | Cache directory. Do not share with murklet. |
+| `dir` | `"./cache"` | Cache directory. Do not share with murklet, and do not nest it inside or around the local origin `root`: startup refuses an overlap, because cleanup deletes two-hex-digit directories under `dir`. |
 | `max_entry_bytes` | `52428800` (50 MiB) | Largest single variant stored. Larger ones are served but not cached. |
 | `max_total_bytes` | unset | Optional disk budget. Oldest entries are evicted above it. |
 | `ttl_secs` | unset | Optional entry lifetime, enforced on read and by sweeps. |
