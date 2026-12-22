@@ -22,6 +22,7 @@ func testOrigin(t *testing.T, hosts []string, maxBytes int64, maxRedirects int) 
 		ConnectTimeout:      time.Second,
 		MaxRedirects:        maxRedirects,
 		allowPrivateForTest: true,
+		allowAnyPortForTest: true,
 	})
 }
 
@@ -63,8 +64,8 @@ func TestFetchEnforcesAllowlistAndIPBlockWithoutTestHook(t *testing.T) {
 // dialer must refuse it even though the URL passes the offline checks.
 func TestDNSResolutionToForbiddenAddressIsRefused(t *testing.T) {
 	s := newServer(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("x")) })
-	o := NewHTTP(HTTPConfig{Allowlist: NewHostAllowlist([]string{"localhost"}), MaxBytes: 1024, Timeout: time.Second, ConnectTimeout: time.Second, MaxRedirects: 5})
 	port := strings.TrimPrefix(s.URL, "http://127.0.0.1:")
+	o := NewHTTP(HTTPConfig{Allowlist: NewHostAllowlist([]string{"localhost:" + port}), MaxBytes: 1024, Timeout: time.Second, ConnectTimeout: time.Second, MaxRedirects: 5})
 	if _, err := o.Fetch(context.Background(), "http://localhost:"+port+"/a.jpg", nil); !errors.Is(err, ErrForbiddenIP) {
 		t.Fatalf("got %v, want ErrForbiddenIP", err)
 	}
@@ -142,7 +143,8 @@ func TestSlowUpstreamTimesOut(t *testing.T) {
 		case <-time.After(3 * time.Second):
 		}
 	})
-	o := NewHTTP(HTTPConfig{Allowlist: NewHostAllowlist([]string{"127.0.0.1"}), MaxBytes: 1024, Timeout: 200 * time.Millisecond, ConnectTimeout: time.Second, MaxRedirects: 5, allowPrivateForTest: true})
+	port := strings.TrimPrefix(s.URL, "http://127.0.0.1:")
+	o := NewHTTP(HTTPConfig{Allowlist: NewHostAllowlist([]string{"127.0.0.1:" + port}), MaxBytes: 1024, Timeout: 200 * time.Millisecond, ConnectTimeout: time.Second, MaxRedirects: 5, allowPrivateForTest: true})
 	if _, err := o.Fetch(context.Background(), s.URL+"/slow", nil); !errors.Is(err, ErrTimeout) {
 		t.Fatalf("got %v, want ErrTimeout", err)
 	}
