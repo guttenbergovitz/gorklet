@@ -90,14 +90,24 @@ func decode(body []byte, ctype string) (*image.NRGBA, error) {
 	return out, nil
 }
 
+// psnr returns the lower of two scores: the RGB channels, and the alpha channel
+// on its own. Opaque images score the same as before; a difference that lives
+// only in transparency is no longer scored as identical.
 func psnr(a, b *image.NRGBA) float64 {
+	rgb := channelPSNR(a, b, 0, 3)
+	alpha := channelPSNR(a, b, 3, 4)
+	return math.Min(rgb, alpha)
+}
+
+// channelPSNR scores channels [from, to) of every pixel.
+func channelPSNR(a, b *image.NRGBA, from, to int) float64 {
 	var se float64
 	n := 0
 	for y := 0; y < a.Bounds().Dy(); y++ {
 		ra := a.Pix[y*a.Stride:]
 		rb := b.Pix[y*b.Stride:]
 		for x := 0; x < a.Bounds().Dx()*4; x += 4 {
-			for c := 0; c < 3; c++ {
+			for c := from; c < to; c++ {
 				d := float64(ra[x+c]) - float64(rb[x+c])
 				se += d * d
 				n++

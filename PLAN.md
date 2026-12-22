@@ -29,7 +29,7 @@ Done, by area:
 
 How it is measured:
 - `internal/plan/testdata/murklet_golden.tsv`: output of `murklet explain` for the golden queries, including rejections. `TestMurkletGolden` checks canonical form, decision and cache path.
-- `tools/compat`: runs murklet and gorklet on one corpus and compares status, Content-Type, Cache-Control, Vary, X-Cache, output dimensions, error bodies and PSNR (both decoded with the same decoder). Query list: `tools/compat/queries.txt`. The corpus is not in the repo; recreate it from any JPEG and PNG files in one directory.
+- `tools/compat`: runs murklet and gorklet on one corpus and compares status, Content-Type, Cache-Control, Vary, X-Cache, output dimensions, error bodies and PSNR (both decoded with the same decoder). PSNR is the lower of the RGB score and the alpha score, so a difference that lives only in transparency counts. Query list: `tools/compat/queries.txt`. The corpus is not in the repo; recreate it from any JPEG and PNG files in one directory.
 - `contracts/openapi.yaml` and `TestResponsesMatchContract`: status codes, content types and required headers of real responses.
 
 Latest results:
