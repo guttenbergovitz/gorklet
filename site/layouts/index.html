@@ -1,0 +1,34 @@
+{{ define "main" }}
+<section class="hero">
+  <p class="eyebrow">Image proxy · Go · no cgo</p>
+  <h1>Resize, filter and re-encode images on the fly.</h1>
+  <p class="lede">{{ .Site.Params.description }}</p>
+  <p class="cta">
+    <a class="button" href="/getting-started/quick-start/">Quick start</a>
+    <a class="button ghost" href="/reference/http-api/">HTTP API</a>
+  </p>
+</section>
+
+<section class="cards">
+  <a href="/getting-started/">
+    <h2>Getting started</h2>
+    <p>Install it, point it at a folder of images and make your first request.</p>
+  </a>
+  <a href="/guide/">
+    <h2>Guide</h2>
+    <p>Query parameters, formats, presets, origins, caching and signatures, in depth.</p>
+  </a>
+  <a href="/operations/">
+    <h2>Operations</h2>
+    <p>Deploy the container, watch the metrics, size the limits and upgrade without drama.</p>
+  </a>
+  <a href="/library/">
+    <h2>Library</h2>
+    <p>Use the transform pipeline from Go without running a server.</p>
+  </a>
+  <a href="/reference/">
+    <h2>Reference</h2>
+    <p>Every configuration key, the HTTP API, the CLI and the murklet differences.</p>
+  </a>
+</section>
+{{ end }}

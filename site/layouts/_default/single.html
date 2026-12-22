@@ -1,0 +1,11 @@
+{{ define "main" }}
+<article class="doc">
+  <nav class="crumbs" aria-label="Breadcrumb">
+    {{- range .Ancestors.Reverse }}{{ if .Title }}<a href="{{ .Permalink }}">{{ .Title }}</a> / {{ end }}{{- end -}}
+  </nav>
+  <h1>{{ .Title }}</h1>
+  {{ with .Description }}<p class="lede">{{ . }}</p>{{ end }}
+  {{ .Content }}
+  {{ with .NextInSection }}<p class="next">Next: <a href="{{ .Permalink }}">{{ .Title }}</a></p>{{ end }}
+</article>
+{{ end }}
