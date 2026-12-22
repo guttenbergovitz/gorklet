@@ -4,6 +4,7 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
@@ -566,7 +567,10 @@ func (s *Server) sweepOnce() {
 func (s *Server) cleanupAuthorized(r *http.Request) bool {
 	tok := s.cfg.Server.CleanupToken
 	got := r.Header.Get("X-Cache-Cleanup-Token")
-	return tok != "" && subtle.ConstantTimeCompare([]byte(tok), []byte(got)) == 1
+	// Compare fixed-length digests: ConstantTimeCompare returns at once on a length
+	// mismatch, which would leak the token's length.
+	a, b := sha256.Sum256([]byte(tok)), sha256.Sum256([]byte(got))
+	return tok != "" && subtle.ConstantTimeCompare(a[:], b[:]) == 1
 }
 
 // purge handles POST /cache/purge?url=, which requires the url.
