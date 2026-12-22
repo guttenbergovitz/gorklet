@@ -7,6 +7,18 @@ All notable changes to this project are documented here. The format follows
 Before 1.0.0, minor versions may change configuration and behaviour. Parity with
 murklet is the compatibility target, and every known difference is listed in PLAN.md.
 
+## [1.1.1] - 2026-12-22
+
+### Changed
+
+- Documentation site (Hugo, en-GB) published from `site/` through GitHub Pages: getting started, guide, operations, library and reference.
+- README rewritten: shorter opening, quick start, and a pointer to the docs site.
+
+### Fixed
+
+- Removed a duplicate, unused `head.html` partial in the docs site.
+- The OpenAPI contract version now reads `1.0.0`, the first stable HTTP API release (it still said `0.1.0`).
+
 ## [1.1.0] - 2026-12-22
 
 ### Added
@@ -231,6 +243,7 @@ First release. A Go implementation of murklet's HTTP contract and cache layout.
 - Resampling is scalar Go without SIMD, so it is slower than murklet's SIMD resize.
 - Animated resize is not implemented (murklet does not implement it either; see ADR 0001).
 
+[1.1.1]: https://github.com/guttenbergovitz/gorklet/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/guttenbergovitz/gorklet/releases/tag/v1.1.0
 [1.0.0]: https://github.com/guttenbergovitz/gorklet/releases/tag/v1.0.0
 [0.1.9]: https://github.com/guttenbergovitz/gorklet/releases/tag/v0.1.9
