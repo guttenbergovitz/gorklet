@@ -84,30 +84,10 @@ func GuardHeader(src []byte, lim Limits) error {
 // encodes the result. wm is the decoded watermark named by s.Watermark, nil when
 // none is requested.
 func Process(src *image.NRGBA, s spec.Spec, wm *image.NRGBA, lim Limits) (Result, error) {
-	img := rotate(src, s.Rotate)
-	img = flip(img, s.Flip)
-
-	p := PlanResize(img.Bounds().Dx(), img.Bounds().Dy(), s)
-	// The aspect-ratio side is not bounded by the request, so the output size is
-	// checked before any output pixel memory is allocated.
-	if int64(p.OutW)*int64(p.OutH) > lim.MaxPixels {
-		return Result{}, ErrTooManyPixels
+	img, filter, err := render(src, s, wm, lim)
+	if err != nil {
+		return Result{}, err
 	}
-	if p.Crop != nil {
-		img = crop(img, *p.Crop)
-	}
-	filter := s.ResolvedFilter(img.Bounds().Dx(), img.Bounds().Dy(), p.OutW, p.OutH)
-	if p.OutW != img.Bounds().Dx() || p.OutH != img.Bounds().Dy() {
-		img = firResizeNRGBA(img, p.OutW, p.OutH, filter)
-	}
-	img = applyPixelFilters(img, s.Filters)
-	if s.Watermark != nil {
-		if wm == nil {
-			return Result{}, fmt.Errorf("%w: watermark %q is not loaded", spec.ErrInvalid, s.Watermark.Name)
-		}
-		img = applyWatermark(img, wm, *s.Watermark)
-	}
-
 	var buf bytes.Buffer
 	if err := encode(&buf, img, s); err != nil {
 		return Result{}, err
@@ -119,6 +99,35 @@ func Process(src *image.NRGBA, s spec.Spec, wm *image.NRGBA, lim Limits) (Result
 		Filter:     filter,
 		AutoFilter: s.Filter == "",
 	}, nil
+}
+
+// render runs geometry, resize, pixel filters and watermark, without encoding. It
+// returns the resampling filter name used for the output.
+func render(src *image.NRGBA, s spec.Spec, wm *image.NRGBA, lim Limits) (*image.NRGBA, string, error) {
+	img := rotate(src, s.Rotate)
+	img = flip(img, s.Flip)
+
+	p := PlanResize(img.Bounds().Dx(), img.Bounds().Dy(), s)
+	// The aspect-ratio side is not bounded by the request, so the output size is
+	// checked before any output pixel memory is allocated.
+	if int64(p.OutW)*int64(p.OutH) > lim.MaxPixels {
+		return nil, "", ErrTooManyPixels
+	}
+	if p.Crop != nil {
+		img = crop(img, *p.Crop)
+	}
+	filter := s.ResolvedFilter(img.Bounds().Dx(), img.Bounds().Dy(), p.OutW, p.OutH)
+	if p.OutW != img.Bounds().Dx() || p.OutH != img.Bounds().Dy() {
+		img = firResizeNRGBA(img, p.OutW, p.OutH, filter)
+	}
+	img = applyPixelFilters(img, s.Filters)
+	if s.Watermark != nil {
+		if wm == nil {
+			return nil, "", fmt.Errorf("%w: watermark %q is not loaded", spec.ErrInvalid, s.Watermark.Name)
+		}
+		img = applyWatermark(img, wm, *s.Watermark)
+	}
+	return img, filter, nil
 }
 
 func crop(src *image.NRGBA, r Rect) *image.NRGBA {

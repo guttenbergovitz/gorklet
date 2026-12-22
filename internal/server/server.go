@@ -72,7 +72,9 @@ func New(cfg config.Config) (*Server, error) {
 		return nil, err
 	}
 	c = c.WithRetention(retention(cfg.Cache))
-	removed, err := c.EnsureRenderVersion(cache.RenderVersion)
+	// The animation policy is part of the marker: switching it changes the bytes
+	// produced for animated GIFs under an unchanged key, so the cache is cleared.
+	removed, err := c.EnsureRenderVersion(cache.RenderVersion + " animation=" + cfg.Limits.AnimationPolicy)
 	if err != nil {
 		return nil, err
 	}
@@ -305,14 +307,21 @@ func (s *Server) produce(ctx context.Context, p plan.Plan) (*rendition, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err = res.GrowDecoded(ctx, 2*int64(dw)*int64(dh)*4); err != nil {
-		return nil, err
-	}
-	img, err := transform.Decode(raw, limitsOf(s.cfg.Limits))
+	frames, err := s.animationFrames(p, raw)
 	if err != nil {
 		return nil, err
 	}
-	origW, origH := img.Bounds().Dx(), img.Bounds().Dy()
+	px := int64(dw) * int64(dh)
+	charge := 2 * px * 4
+	if frames > 1 {
+		// Every frame is decoded as paletted pixels, plus a canvas, a copy and a
+		// working image at 4 bytes per pixel. Output frames are paletted, so the
+		// paletted term covers them too.
+		charge = int64(frames)*px*2 + 3*px*4
+	}
+	if err = res.GrowDecoded(ctx, charge); err != nil {
+		return nil, err
+	}
 	var wm *image.NRGBA
 	if p.Spec.Watermark != nil {
 		var ok bool
@@ -320,7 +329,18 @@ func (s *Server) produce(ctx context.Context, p plan.Plan) (*rendition, error) {
 			return nil, fmt.Errorf("%w: watermark %q is not loaded", spec.ErrInvalid, p.Spec.Watermark.Name)
 		}
 	}
-	res2, err := transform.Process(img, p.Spec, wm, limitsOf(s.cfg.Limits))
+	var res2 transform.Result
+	origW, origH := dw, dh
+	if frames > 1 {
+		res2, err = transform.ProcessAnimatedGIF(raw, p.Spec, wm, limitsOf(s.cfg.Limits), s.cfg.Limits.MaxAnimationFrames)
+	} else {
+		var img *image.NRGBA
+		if img, err = transform.Decode(raw, limitsOf(s.cfg.Limits)); err != nil {
+			return nil, err
+		}
+		origW, origH = img.Bounds().Dx(), img.Bounds().Dy()
+		res2, err = transform.Process(img, p.Spec, wm, limitsOf(s.cfg.Limits))
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -343,6 +363,27 @@ func (s *Server) produce(ctx context.Context, p plan.Plan) (*rendition, error) {
 			filter:  filterLabel(res2),
 		},
 	}, nil
+}
+
+// animationFrames returns the frame count when this request resizes every frame
+// of an animated GIF (animation_policy = "resize", output GIF), and 1 otherwise.
+// It refuses an animation above limits.max_animation_frames before any frame is
+// decoded.
+func (s *Server) animationFrames(p plan.Plan, raw []byte) (int, error) {
+	if s.cfg.Limits.AnimationPolicy != config.AnimationResize || p.Spec.Format != spec.GIF || !transform.IsGIF(raw) {
+		return 1, nil
+	}
+	if err := transform.GuardHeader(raw, limitsOf(s.cfg.Limits)); err != nil {
+		return 0, err
+	}
+	n := transform.GIFFrameCount(raw, s.cfg.Limits.MaxAnimationFrames+1)
+	if n > s.cfg.Limits.MaxAnimationFrames {
+		return 0, transform.ErrTooManyFrames
+	}
+	if n < 2 {
+		return 1, nil
+	}
+	return n, nil
 }
 
 // passthrough serves an animated source unchanged, as murklet does under
@@ -606,7 +647,7 @@ func transformStatus(err error) int {
 		return http.StatusServiceUnavailable
 	case errors.Is(err, origin.ErrTooManyRedirects), errors.Is(err, origin.ErrUpstream):
 		return http.StatusBadGateway
-	case errors.Is(err, origin.ErrTooLarge), errors.Is(err, transform.ErrTooManyPixels), errors.Is(err, cache.ErrTooLarge):
+	case errors.Is(err, origin.ErrTooLarge), errors.Is(err, transform.ErrTooManyPixels), errors.Is(err, transform.ErrTooManyFrames), errors.Is(err, cache.ErrTooLarge):
 		return http.StatusRequestEntityTooLarge
 	case errors.Is(err, transform.ErrUnsupportedMedia):
 		return http.StatusUnsupportedMediaType
