@@ -7,6 +7,25 @@ All notable changes to this project are documented here. The format follows
 Before 1.0.0, minor versions may change configuration and behaviour. Parity with
 murklet is the compatibility target, and every known difference is listed in PLAN.md.
 
+## [0.1.9] - 2026-12-22
+
+### Added
+
+- `limits.animation_policy = "resize"` (gorklet extension, ADR 0007): every frame of an animated GIF is resized when the output format is GIF; frame delays and loop count are kept. Other output formats keep the first frame.
+- `limits.max_animation_frames` (default 100, 2..1000): longer animations are refused with 413 before decoding. Decoded memory is charged per frame.
+
+### Changed
+
+- The render marker records the animation policy. The cache is cleared once when the policy changes, and once after upgrading from 0.1.8.
+
+### Performance
+
+- Measured: 30 frames of 800x500 resized to 400 px take 3.6 s (synthetic full-colour content). At the default cap of 100 frames a request can take about 12 s at that size. No transform timeout is in place. Lower the cap or set a timeout if this is too slow.
+
+### Documentation
+
+- PLAN.md: "Animated GIF resize" deviation with the measured cost; ADR 0007 accepted for the GIF phase.
+
 ## [0.1.8] - 2026-12-22
 
 ### Added
@@ -183,6 +202,7 @@ First release. A Go implementation of murklet's HTTP contract and cache layout.
 - Resampling is scalar Go without SIMD, so it is slower than murklet's SIMD resize.
 - Animated resize is not implemented (murklet does not implement it either; see ADR 0001).
 
+[0.1.9]: https://github.com/guttenbergovitz/gorklet/releases/tag/v0.1.9
 [0.1.8]: https://github.com/guttenbergovitz/gorklet/releases/tag/v0.1.8
 [0.1.7]: https://github.com/guttenbergovitz/gorklet/releases/tag/v0.1.7
 [0.1.6]: https://github.com/guttenbergovitz/gorklet/releases/tag/v0.1.6

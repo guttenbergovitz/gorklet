@@ -30,6 +30,14 @@ func isAnimatedWebP(b []byte) bool {
 // gifFrames counts image descriptors, stopping at two. It walks the block
 // structure only; pixel data is not decoded.
 func gifFrames(b []byte) int {
+	return GIFFrameCount(b, 2)
+}
+
+// GIFFrameCount counts the image descriptors of a GIF without decoding pixels. It
+// stops once the count reaches stop, so a caller that only needs to know whether
+// a limit is exceeded never walks a long animation to the end. It returns 0 for
+// anything that is not a GIF.
+func GIFFrameCount(b []byte, stop int) int {
 	if len(b) < 13 || (string(b[:6]) != "GIF87a" && string(b[:6]) != "GIF89a") {
 		return 0
 	}
@@ -52,7 +60,7 @@ func gifFrames(b []byte) int {
 			}
 			i = skipSubBlocks(b, i+1)
 			frames++
-			if frames >= 2 {
+			if frames >= stop {
 				return frames
 			}
 		default: // trailer or garbage

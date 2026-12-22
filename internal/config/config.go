@@ -56,15 +56,21 @@ type Limits struct {
 	MaxInFlightDecodedBytes   int64 `toml:"max_in_flight_decoded_bytes"`
 	TransformQueueTimeoutSecs int   `toml:"transform_queue_timeout_secs"`
 	// AnimationPolicy is what happens to multi-frame GIF and animated WebP sources:
-	// "first_frame" (decode the first frame, the default) or "passthrough"
-	// (serve the original bytes unchanged, as murklet does).
+	// "first_frame" (decode the first frame, the default), "passthrough" (serve the
+	// original bytes unchanged, as murklet does) or "resize" (gorklet only: resize
+	// every frame of an animated GIF when the output format is GIF; other formats
+	// keep the first frame).
 	AnimationPolicy string `toml:"animation_policy"`
+	// MaxAnimationFrames refuses an animated GIF with more frames (413). Applies
+	// to "resize" only. Decoded frame memory is charged against the decoded budget.
+	MaxAnimationFrames int `toml:"max_animation_frames"`
 }
 
 // Animation policies accepted in limits.animation_policy.
 const (
 	AnimationFirstFrame  = "first_frame"
 	AnimationPassthrough = "passthrough"
+	AnimationResize      = "resize"
 )
 
 type Local struct {
@@ -181,7 +187,7 @@ func Default() Config {
 			MaxInputBytes: 50 << 20, MaxSourceDimension: 16384, MaxTargetDimension: 8192, MaxDecodedPixels: 50_000_000,
 			MaxConcurrentTransforms: 8, MaxConcurrentFetches: 32, MaxPendingTransforms: 64,
 			MaxInFlightSourceBytes: 256 << 20, MaxInFlightDecodedBytes: 1 << 30, TransformQueueTimeoutSecs: 10,
-			AnimationPolicy: AnimationFirstFrame,
+			AnimationPolicy: AnimationFirstFrame, MaxAnimationFrames: 100,
 		},
 		Origins: Origins{Local: Local{Enabled: true, Root: "./assets"}, HTTP: HTTP{TimeoutSecs: 15, ConnectTimeoutSecs: 5, MaxRedirects: 5}, S3: S3{Region: "us-east-1", TimeoutSecs: 15, ConnectTimeoutSecs: 5}},
 	}
@@ -278,8 +284,11 @@ func (c Config) Validate() error {
 	if c.Limits.TransformQueueTimeoutSecs <= 0 {
 		add("limits.transform_queue_timeout_secs must be greater than zero")
 	}
-	if p := c.Limits.AnimationPolicy; p != AnimationFirstFrame && p != AnimationPassthrough {
-		add("limits.animation_policy must be %q or %q, got %q", AnimationFirstFrame, AnimationPassthrough, p)
+	if p := c.Limits.AnimationPolicy; p != AnimationFirstFrame && p != AnimationPassthrough && p != AnimationResize {
+		add("limits.animation_policy must be %q, %q or %q, got %q", AnimationFirstFrame, AnimationPassthrough, AnimationResize, p)
+	}
+	if n := c.Limits.MaxAnimationFrames; n < 2 || n > 1000 {
+		add("limits.max_animation_frames must be between 2 and 1000, got %d", n)
 	}
 	if !c.Origins.Local.Enabled && !c.Origins.HTTP.Enabled && !c.Origins.S3.Enabled {
 		add("at least one origin (origins.local, origins.http or origins.s3) must be enabled")
