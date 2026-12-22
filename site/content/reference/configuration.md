@@ -75,7 +75,7 @@ maximal request always fits.
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `enabled` | `false` | Fetch from remote HTTP(S) hosts. |
-| `allowed_hosts` | `[]` | Hosts that may be fetched. Exact names, or `*.` plus a domain with at least two labels. |
+| `allowed_hosts` | `[]` | Hosts that may be fetched. Exact names, or `*.` plus a domain with at least two labels. Add `:port` for a non-default port; without it only 80 and 443 are reachable. |
 | `timeout_secs` | `15` | Whole-request timeout. |
 | `connect_timeout_secs` | `5` | Connect timeout. |
 | `max_redirects` | `5` | Redirects followed. Each target is checked again. |

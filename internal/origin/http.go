@@ -34,6 +34,9 @@ type HTTPConfig struct {
 	// allowPrivateForTest disables the IP-range checks so tests can use an
 	// httptest server on 127.0.0.1. The allowlist still applies. Never set in production.
 	allowPrivateForTest bool
+	// allowAnyPortForTest ignores the port rule, so an httptest server on a random port
+	// can be reached. The host rule still applies. Never set in production.
+	allowAnyPortForTest bool
 }
 
 // HTTP fetches source images over HTTP(S) from allowlisted hosts. Defences:
@@ -49,6 +52,7 @@ type HTTP struct {
 	maxBytes     int64
 	maxRedirects int
 	enforceIP    bool
+	anyPort      bool
 }
 
 // NewHTTP builds the origin. The http.Client never follows redirects itself.
@@ -58,6 +62,7 @@ func NewHTTP(c HTTPConfig) *HTTP {
 		maxBytes:     c.MaxBytes,
 		maxRedirects: c.MaxRedirects,
 		enforceIP:    !c.allowPrivateForTest,
+		anyPort:      c.allowAnyPortForTest,
 	}
 	dialer := &net.Dialer{Timeout: c.ConnectTimeout}
 	tr := &http.Transport{
@@ -113,7 +118,7 @@ func (h *HTTP) dial(ctx context.Context, d *net.Dialer, network, addr string) (n
 // Fetch returns the body of raw, or an error wrapping one of the origin sentinels.
 // ctx bounds the whole fetch, in addition to the configured client timeout.
 func (h *HTTP) Fetch(ctx context.Context, raw string, res Reserver) ([]byte, error) {
-	cur, err := ValidateRemoteURL(raw, h.allow, h.enforceIP)
+	cur, err := validateRemoteURL(raw, h.allow, h.enforceIP, h.anyPort)
 	if err != nil {
 		return nil, err
 	}
@@ -141,7 +146,7 @@ func (h *HTTP) Fetch(ctx context.Context, raw string, res Reserver) ([]byte, err
 			if err != nil {
 				return nil, fmt.Errorf("%w: upstream redirect contained invalid URL", ErrInvalidPath)
 			}
-			if cur, err = ValidateRemoteURL(cur.ResolveReference(ref).String(), h.allow, h.enforceIP); err != nil {
+			if cur, err = validateRemoteURL(cur.ResolveReference(ref).String(), h.allow, h.enforceIP, h.anyPort); err != nil {
 				return nil, err
 			}
 			continue
