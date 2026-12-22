@@ -24,7 +24,7 @@ func psnr(a, b *image.RGBA) float64 {
 	var se float64
 	n := 0
 	for i := 0; i < len(a.Pix); i += 4 {
-		for c := 0; c < 3; c++ {
+		for c := range 3 {
 			d := float64(a.Pix[i+c]) - float64(b.Pix[i+c])
 			se += d * d
 			n++
@@ -39,8 +39,8 @@ func psnr(a, b *image.RGBA) float64 {
 
 func gradient(w, h int) *image.RGBA {
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
+	for y := range h {
+		for x := range w {
 			// smooth colour fields: photo-like, so the round trip is meaningful
 			img.SetRGBA(x, y, color.RGBA{uint8(x * 255 / (w - 1)), uint8(y * 255 / (h - 1)), uint8(128 + 60*math.Sin(float64(x+y)/9)), 255})
 		}
@@ -72,7 +72,7 @@ func sof0Is444(d []byte) bool {
 	for i := 0; i+1 < len(d); i++ {
 		if d[i] == 0xFF && d[i+1] == 0xC0 {
 			nc := int(d[i+9])
-			for k := 0; k < nc; k++ {
+			for k := range nc {
 				if d[i+11+3*k] != 0x11 {
 					return false
 				}
@@ -96,8 +96,8 @@ func TestRoundTripQuality(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := image.NewRGBA(dec.Bounds())
-	for y := 0; y < 48; y++ {
-		for x := 0; x < 64; x++ {
+	for y := range 48 {
+		for x := range 64 {
 			r, g, b, _ := dec.At(x, y).RGBA()
 			got.SetRGBA(x, y, color.RGBA{uint8(r >> 8), uint8(g >> 8), uint8(b >> 8), 255})
 		}

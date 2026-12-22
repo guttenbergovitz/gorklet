@@ -616,8 +616,7 @@ func (s *Server) fail(w http.ResponseWriter, start time.Time, cache string, code
 // failTransform answers a transform or fetch failure. A saturated gate is
 // counted per reason and answered 503 with Retry-After, as murklet does.
 func (s *Server) failTransform(w http.ResponseWriter, start time.Time, err error) {
-	var busy limits.Busy
-	if errors.As(err, &busy) {
+	if busy, ok := errors.AsType[limits.Busy](err); ok {
 		s.metrics.Backpressure(string(busy.Reason))
 		w.Header().Set("Retry-After", "2")
 	}
@@ -691,8 +690,7 @@ func transformStatus(err error) int {
 // clientText is the body for a plan error: the reason alone, as murklet writes
 // it. The sentinel prefix exists so callers can use errors.Is, not for clients.
 func clientText(err error) string {
-	var pe *origin.PathError
-	if errors.As(err, &pe) {
+	if pe, ok := errors.AsType[*origin.PathError](err); ok {
 		return pe.Reason
 	}
 	for _, sentinel := range []error{spec.ErrInvalid, plan.ErrForbidden} {
@@ -705,8 +703,7 @@ func clientText(err error) string {
 
 // userMessage is the client-facing text; internal errors never leak details.
 func userMessage(err error) string {
-	var pe *origin.PathError
-	if errors.As(err, &pe) {
+	if pe, ok := errors.AsType[*origin.PathError](err); ok {
 		return pe.Reason
 	}
 	if errors.Is(err, plan.ErrForbidden) {
@@ -807,8 +804,8 @@ func resolveExisting(p string) (string, error) {
 	}
 	var rest []string
 	for cur := abs; ; {
-		if real, err := filepath.EvalSymlinks(cur); err == nil {
-			return filepath.Join(append([]string{real}, reverse(rest)...)...), nil
+		if resolved, err := filepath.EvalSymlinks(cur); err == nil {
+			return filepath.Join(append([]string{resolved}, reverse(rest)...)...), nil
 		}
 		parent := filepath.Dir(cur)
 		if parent == cur {

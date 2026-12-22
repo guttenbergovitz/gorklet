@@ -34,8 +34,8 @@ const (
 
 // cosTable[x][u] = C(u)/2 * cos((2x+1)uπ/16), so the 2-D DCT is two 1-D passes.
 var cosTable = func() (t [8][8]float64) {
-	for x := 0; x < 8; x++ {
-		for u := 0; u < 8; u++ {
+	for x := range 8 {
+		for u := range 8 {
 			c := 1.0
 			if u == 0 {
 				c = 1 / math.Sqrt2
@@ -67,15 +67,9 @@ func Encode(w io.Writer, img image.Image, quality int) error {
 	if quality < 50 {
 		scale = 5000 / quality
 	}
-	for t := 0; t < 2; t++ {
-		for k := 0; k < 64; k++ {
-			v := (int(unscaledQuantZigzag[t][k])*scale + 50) / 100
-			if v < 1 {
-				v = 1
-			}
-			if v > 255 {
-				v = 255
-			}
+	for t := range 2 {
+		for k := range 64 {
+			v := min(max((int(unscaledQuantZigzag[t][k])*scale+50)/100, 1), 255)
 			qt[t][zigzag[k]] = int32(v)
 		}
 	}
@@ -124,9 +118,9 @@ func (e *encoder) marker(m byte) { e.write([]byte{0xFF, m}) }
 func (e *encoder) dqt(qt *[2][64]int32) {
 	e.marker(0xDB)
 	e.write([]byte{0x00, 2 + 2*65})
-	for t := 0; t < 2; t++ {
+	for t := range 2 {
 		e.write([]byte{byte(t)})
-		for k := 0; k < 64; k++ {
+		for k := range 64 {
 			e.write([]byte{byte(qt[t][zigzag[k]])})
 		}
 	}
@@ -259,10 +253,10 @@ func (e *encoder) encodeScan(img image.Image) {
 	bh := (b.Dy() + bs - 1) / bs
 	var yBlk, cbBlk, crBlk [64]float64
 	var pred [3]int32
-	for by := 0; by < bh; by++ {
-		for bx := 0; bx < bw; bx++ {
-			for y := 0; y < 8; y++ {
-				for x := 0; x < 8; x++ {
+	for by := range bh {
+		for bx := range bw {
+			for y := range 8 {
+				for x := range 8 {
 					px := b.Min.X + min(bx*8+x, b.Dx()-1)
 					py := b.Min.Y + min(by*8+y, b.Dy()-1)
 					r, g, bb := rgb8(img, px, py)
@@ -287,25 +281,25 @@ var aanScale = [8]float64{1.0, 1.387039845, 1.306562965, 1.175875602, 1.0, 0.785
 // quantises it into zig-zag order. The divisor carries the AAN scale factors.
 func (e *encoder) quantise(blk *[64]float64, table int) *[64]int32 {
 	var ws [64]float64
-	for r := 0; r < 8; r++ {
+	for r := range 8 {
 		fdct1D(blk[r*8:r*8+8], ws[r*8:r*8+8])
 	}
 	var out [64]int32
-	for c := 0; c < 8; c++ {
+	for c := range 8 {
 		var col [8]float64
-		for r := 0; r < 8; r++ {
+		for r := range 8 {
 			col[r] = ws[r*8+c]
 		}
 		var res [8]float64
 		fdct1D(col[:], res[:])
-		for r := 0; r < 8; r++ {
+		for r := range 8 {
 			n := r*8 + c
 			div := float64(e.qt[table][n]) * aanScale[r] * aanScale[c] * 8
 			out[n] = int32(math.Round(res[r] / div))
 		}
 	}
 	var zz [64]int32
-	for k := 0; k < 64; k++ {
+	for k := range 64 {
 		zz[k] = out[zigzag[k]]
 	}
 	return &zz

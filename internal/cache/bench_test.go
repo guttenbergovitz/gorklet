@@ -22,7 +22,7 @@ func BenchmarkEvictSharded(b *testing.B) {
 				if err != nil {
 					b.Fatal(err)
 				}
-				for n := 0; n < count; n++ {
+				for n := range count {
 					k := spec.Key("local", fmt.Sprintf("src-%d.jpg", n/4), spec.Spec{W: 10 + n%4, Format: spec.JPEG})
 					if err := base.Put(k, payload); err != nil {
 						b.Fatal(err)

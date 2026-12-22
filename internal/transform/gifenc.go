@@ -43,7 +43,7 @@ func quantizeGIF(img *image.NRGBA) (color.Palette, []uint8) {
 	// Alpha pass, as color_quant's caller does it: non-zero alpha becomes opaque;
 	// alpha-0 pixels take the colour of the first alpha-0 pixel.
 	var transparent *[4]byte
-	for i := 0; i < n; i++ {
+	for i := range n {
 		p := buf[i*4 : i*4+4]
 		if p[3] != 0 {
 			p[3] = 0xFF
@@ -58,7 +58,7 @@ func quantizeGIF(img *image.NRGBA) (color.Palette, []uint8) {
 	}
 
 	distinct := make(map[[4]byte]struct{})
-	for i := 0; i < n; i++ {
+	for i := range n {
 		distinct[[4]byte{buf[i*4], buf[i*4+1], buf[i*4+2], buf[i*4+3]}] = struct{}{}
 		if len(distinct) > 256 {
 			break
@@ -75,7 +75,7 @@ func quantizeGIF(img *image.NRGBA) (color.Palette, []uint8) {
 	}
 	sort.Slice(colors, func(i, j int) bool {
 		a, c := colors[i], colors[j]
-		for k := 0; k < 4; k++ {
+		for k := range 4 {
 			if a[k] != c[k] {
 				return a[k] < c[k]
 			}
@@ -89,7 +89,7 @@ func quantizeGIF(img *image.NRGBA) (color.Palette, []uint8) {
 		pal[i] = paletteEntry(c[0], c[1], c[2], c[3])
 	}
 	idx := make([]uint8, n)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		idx[i] = lookup[[4]byte{buf[i*4], buf[i*4+1], buf[i*4+2], buf[i*4+3]}]
 	}
 	return pal, idx
@@ -99,7 +99,7 @@ func quantizeNeuQuant(buf []byte, transparent *[4]byte) (color.Palette, []uint8)
 	nq := newNeuQuant(1, 256, buf)
 	n := len(buf) / 4
 	idx := make([]uint8, n)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		p := buf[i*4 : i*4+4]
 		idx[i] = uint8(nq.indexOf(p[0], p[1], p[2], p[3]))
 	}

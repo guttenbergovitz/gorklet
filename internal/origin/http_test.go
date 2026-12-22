@@ -47,7 +47,7 @@ func TestFetchReturnsBody(t *testing.T) {
 }
 
 func TestFetchEnforcesAllowlistAndIPBlockWithoutTestHook(t *testing.T) {
-	s := newServer(t, func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("x")) })
+	s := newServer(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("x")) })
 	// Production settings: loopback is forbidden even when allowlisted.
 	o := NewHTTP(HTTPConfig{Allowlist: NewHostAllowlist([]string{"127.0.0.1"}), MaxBytes: 1024, Timeout: time.Second, ConnectTimeout: time.Second, MaxRedirects: 5})
 	if _, err := o.Fetch(context.Background(), s.URL+"/a.jpg", nil); !errors.Is(err, ErrForbiddenIP) {
@@ -62,7 +62,7 @@ func TestFetchEnforcesAllowlistAndIPBlockWithoutTestHook(t *testing.T) {
 // DNS pinning: "localhost" is allowlisted, but it resolves to 127.0.0.1, so the
 // dialer must refuse it even though the URL passes the offline checks.
 func TestDNSResolutionToForbiddenAddressIsRefused(t *testing.T) {
-	s := newServer(t, func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("x")) })
+	s := newServer(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("x")) })
 	o := NewHTTP(HTTPConfig{Allowlist: NewHostAllowlist([]string{"localhost"}), MaxBytes: 1024, Timeout: time.Second, ConnectTimeout: time.Second, MaxRedirects: 5})
 	port := strings.TrimPrefix(s.URL, "http://127.0.0.1:")
 	if _, err := o.Fetch(context.Background(), "http://localhost:"+port+"/a.jpg", nil); !errors.Is(err, ErrForbiddenIP) {
@@ -136,7 +136,7 @@ func TestStatusAndSizeMapping(t *testing.T) {
 }
 
 func TestSlowUpstreamTimesOut(t *testing.T) {
-	s := newServer(t, func(w http.ResponseWriter, r *http.Request) {
+	s := newServer(t, func(_ http.ResponseWriter, r *http.Request) {
 		select {
 		case <-r.Context().Done():
 		case <-time.After(3 * time.Second):

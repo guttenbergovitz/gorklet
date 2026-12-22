@@ -15,8 +15,8 @@ func TestPSNRSeesAlphaDifference(t *testing.T) {
 		a.Pix[i] = 200
 		b.Pix[i] = 200
 	}
-	for y := 0; y < 4; y++ {
-		for x := 0; x < 4; x++ {
+	for y := range 4 {
+		for x := range 4 {
 			a.SetNRGBA(x, y, color.NRGBA{200, 200, 200, 255})
 			b.SetNRGBA(x, y, color.NRGBA{200, 200, 200, 0})
 		}

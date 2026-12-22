@@ -29,8 +29,8 @@ func applyWatermark(img, wm *image.NRGBA, w spec.WatermarkSpec) *image.NRGBA {
 
 	out := image.NewNRGBA(img.Bounds())
 	copy(out.Pix, img.Pix)
-	for y := 0; y < dh; y++ {
-		for x := 0; x < dw; x++ {
+	for y := range dh {
+		for x := range dw {
 			si := wm.PixOffset(x, y)
 			effA := (int(wm.Pix[si+3])*w.Opacity + 50) / 100
 			if effA == 0 {
@@ -50,7 +50,7 @@ func compositeOver(dst []uint8, src []uint8, effA int) {
 	da := int(dst[3])
 	if da == 255 {
 		inv := 255 - effA
-		for c := 0; c < 3; c++ {
+		for c := range 3 {
 			dst[c] = uint8((int(src[c])*effA + int(dst[c])*inv + 127) / 255)
 		}
 		return
@@ -62,7 +62,7 @@ func compositeOver(dst []uint8, src []uint8, effA int) {
 	if outA <= 0 {
 		return
 	}
-	for c := 0; c < 3; c++ {
+	for c := range 3 {
 		num := float32(float32(float32(src[c])*saF) + float32(float32(float32(dst[c])*daF)*invSa))
 		dst[c] = clampRound(num / outA)
 	}

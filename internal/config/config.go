@@ -214,8 +214,7 @@ func Parse(data []byte) (Config, error) {
 	cfg := Default()
 	dec := toml.NewDecoder(bytes.NewReader(data)).DisallowUnknownFields()
 	if err := dec.Decode(&cfg); err != nil {
-		var missing *toml.StrictMissingError
-		if errors.As(err, &missing) {
+		if missing, ok := errors.AsType[*toml.StrictMissingError](err); ok {
 			return Config{}, fmt.Errorf("config: unknown key(s):\n%s", missing.String())
 		}
 		return Config{}, fmt.Errorf("config: %w", err)

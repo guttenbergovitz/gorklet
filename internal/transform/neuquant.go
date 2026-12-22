@@ -45,7 +45,7 @@ func newNeuQuant(samplefac int32, colors int, pixels []byte) *neuQuant {
 		netsize:   colors,
 	}
 	freq := 1.0 / float64(colors)
-	for i := 0; i < colors; i++ {
+	for i := range colors {
 		tmp := float64(i) * 256.0 / float64(colors)
 		a := 255.0
 		if i < 16 {
@@ -154,10 +154,7 @@ func (nq *neuQuant) learn(pixels []byte) {
 	lengthcount := len(pixels) / 4
 	samplepixels := lengthcount / int(nq.samplefac)
 
-	nCycles := nq.netsize >> 1
-	if nCycles <= 100 {
-		nCycles = 100
-	}
+	nCycles := max(nq.netsize>>1, 100)
 	delta := samplepixels / nCycles
 	if delta == 0 {
 		delta = 1
