@@ -4,6 +4,8 @@ description = "Every query parameter gorklet understands, with its range and wha
 weight = 1
 +++
 
+For copy-paste patterns, see [recipes](/guide/recipes/). This page is the parameter reference.
+
 Every image comes from one endpoint:
 
 ```
