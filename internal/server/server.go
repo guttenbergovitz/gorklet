@@ -11,6 +11,7 @@ import (
 	"image"
 	"log/slog"
 	"net/http"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -44,14 +45,29 @@ type Server struct {
 	wms     *watermark.Registry
 }
 
-// New validates the presets and opens the origin root and cache directory.
+// New validates the configuration, opens the origin root and cache directory,
+// and clears the cache when its render or watermark markers no longer match.
 func New(cfg config.Config) (*Server, error) {
+	return build(cfg, true)
+}
+
+// Validate runs the same checks as New without touching the filesystem beyond
+// reading the origin root and watermarks. It never creates or clears the cache,
+// so `gorklet -check` is safe to run against a live cache.
+func Validate(cfg config.Config) error {
+	_, err := build(cfg, false)
+	return err
+}
+
+func build(cfg config.Config, mutate bool) (*Server, error) {
 	if err := plan.ValidatePresets(cfg); err != nil {
 		return nil, err
 	}
+	var err error
 	var local *origin.Local
 	if cfg.Origins.Local.Enabled {
-		l, err := origin.NewLocal(cfg.Origins.Local.Root, cfg.Limits.MaxInputBytes)
+		var l *origin.Local
+		l, err = origin.NewLocal(cfg.Origins.Local.Root, cfg.Limits.MaxInputBytes)
 		if err != nil {
 			return nil, err
 		}
@@ -67,19 +83,29 @@ func New(cfg config.Config) (*Server, error) {
 			MaxRedirects:   h.MaxRedirects,
 		})
 	}
-	c, err := cache.NewFS(cfg.Cache.Dir, cfg.Cache.MaxEntryBytes)
-	if err != nil {
-		return nil, err
+	if cfg.Origins.Local.Enabled {
+		if err = checkCacheDirOverlap(cfg.Cache.Dir, cfg.Origins.Local.Root); err != nil {
+			return nil, err
+		}
 	}
-	c = c.WithRetention(retention(cfg.Cache))
-	// The animation policy is part of the marker: switching it changes the bytes
-	// produced for animated GIFs under an unchanged key, so the cache is cleared.
-	removed, err := c.EnsureRenderVersion(cache.RenderVersion + " animation=" + cfg.Limits.AnimationPolicy)
-	if err != nil {
-		return nil, err
-	}
-	if removed > 0 {
-		slog.Info("cache cleared for new render version", "version", cache.RenderVersion, "files", removed)
+	var c *cache.FS
+	if mutate {
+		var fs *cache.FS
+		fs, err = cache.NewFS(cfg.Cache.Dir, cfg.Cache.MaxEntryBytes)
+		if err != nil {
+			return nil, err
+		}
+		c = fs.WithRetention(retention(cfg.Cache))
+		// The animation policy is part of the marker: switching it changes the bytes
+		// produced for animated GIFs under an unchanged key, so the cache is cleared.
+		var removed int64
+		removed, err = c.EnsureRenderVersion(cache.RenderVersion + " animation=" + cfg.Limits.AnimationPolicy)
+		if err != nil {
+			return nil, err
+		}
+		if removed > 0 {
+			slog.Info("cache cleared for new render version", "version", cache.RenderVersion, "files", removed)
+		}
 	}
 	var s3 *origin.S3
 	if c := cfg.Origins.S3; c.Enabled {
@@ -109,12 +135,16 @@ func New(cfg config.Config) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	wmRemoved, err := c.EnsureWatermarks(wms.Digests())
-	if err != nil {
-		return nil, err
-	}
-	if wmRemoved > 0 {
-		slog.Info("cache cleared for changed watermarks", "files", wmRemoved)
+	if mutate {
+		wmRemoved, err := c.EnsureWatermarks(wms.Digests())
+		if err != nil {
+			return nil, err
+		}
+		if wmRemoved > 0 {
+			slog.Info("cache cleared for changed watermarks", "files", wmRemoved)
+		}
+	} else {
+		return nil, nil
 	}
 	gates := limits.New(
 		cfg.Limits.MaxPendingTransforms,
@@ -741,4 +771,60 @@ func limitsOf(l config.Limits) transform.Limits {
 		MaxPixels:          l.MaxDecodedPixels,
 		MaxTargetDimension: l.MaxTargetDimension,
 	}
+}
+
+// checkCacheDirOverlap refuses a cache directory that is the origin root, inside
+// it, or above it. Cleanup deletes every two-hex-digit directory under cache.dir,
+// so an overlap would delete source files. Symlinks are resolved on both sides.
+func checkCacheDirOverlap(cacheDir, originRoot string) error {
+	root, err := filepath.EvalSymlinks(originRoot)
+	if err != nil {
+		return fmt.Errorf("origin root: %w", err)
+	}
+	cache, err := resolveExisting(cacheDir)
+	if err != nil {
+		return fmt.Errorf("cache.dir: %w", err)
+	}
+	if within(cache, root) || within(root, cache) {
+		return fmt.Errorf("cache.dir %q overlaps the local origin root %q; use a separate directory", cacheDir, originRoot)
+	}
+	return nil
+}
+
+// resolveExisting resolves symlinks in the longest existing prefix of p, so a
+// cache directory that does not exist yet is still compared by its real location.
+func resolveExisting(p string) (string, error) {
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return "", err
+	}
+	var rest []string
+	for cur := abs; ; {
+		if real, err := filepath.EvalSymlinks(cur); err == nil {
+			return filepath.Join(append([]string{real}, reverse(rest)...)...), nil
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return abs, nil
+		}
+		rest = append(rest, filepath.Base(cur))
+		cur = parent
+	}
+}
+
+func reverse(s []string) []string {
+	out := make([]string, len(s))
+	for i, v := range s {
+		out[len(s)-1-i] = v
+	}
+	return out
+}
+
+// within reports whether p is base or lies under it.
+func within(p, base string) bool {
+	rel, err := filepath.Rel(base, p)
+	if err != nil {
+		return false
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }

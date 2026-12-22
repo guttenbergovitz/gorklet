@@ -3,8 +3,8 @@ url=s3://products/2026/hero.jpg	ALLOWED	v1|f=jpeg|q=75|w=-|h=-|flt=auto	90/22316
 url=hero.jpg&w=300	ALLOWED	v1|f=jpeg|q=75|w=300|h=-|flt=auto	9a/d99af84f6c42dad3f610c85f3dc99118e471a55b25d56a1f749a8328deffaa5a.jpg
 url=s3://products/a%20b.jpg&w=300	ALLOWED	v1|f=jpeg|q=75|w=300|h=-|flt=auto	11/2944d1f742bbb131518e19d7577cf4ff04ac8c57e45479a402cbf2e29a97ffb4.jpg
 url=S3://products/hero.jpg&w=300	ALLOWED	v1|f=jpeg|q=75|w=300|h=-|flt=auto	75/b83adef2f69a381b473c58a52e2524aad56d3c326090934fe4007429cec2e54d.jpg
-url=s3://products/../x.jpg&w=300	DENIED	-	-
-url=s3:///x.jpg&w=300	DENIED	-	-
-url=s3://products/a//b.jpg&w=300	DENIED	-	-
-url=s3://products/a/./b.jpg&w=300	DENIED	-	-
-url=s3://&w=300	DENIED	-	-
+url=s3://products/../x.jpg&w=300	DENIED 400	-	-
+url=s3:///x.jpg&w=300	DENIED 400	-	-
+url=s3://products/a//b.jpg&w=300	DENIED 400	-	-
+url=s3://products/a/./b.jpg&w=300	DENIED 400	-	-
+url=s3://&w=300	DENIED 400	-	-
