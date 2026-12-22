@@ -3,6 +3,8 @@
 An image proxy in Go. Ask for a picture with a URL, get back a resized, cropped, filtered or
 re-encoded version, and let the cache do the repeat work.
 
+**Documentation: [guttenbergovitz.github.io/gorklet](https://guttenbergovitz.github.io/gorklet/)**
+
 - **One static binary, or a small container.** Pure Go, no cgo, no native libraries.
 - **Query-string URLs.** `/load?url=photo.jpg&w=400&f=webp`, with the same contract as
   [murklet](https://github.com/guttenbergovitz/murklet), so the two are interchangeable.

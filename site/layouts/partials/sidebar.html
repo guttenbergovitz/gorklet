@@ -1,0 +1,12 @@
+<aside class="docs-sidebar" data-docs-sidebar aria-label="Documentation navigation">
+  {{- range .Site.Sections.ByWeight }}
+  <div class="docs-nav__group">
+    <a class="docs-nav__heading" href="{{ .RelPermalink }}">{{ .Title }}</a>
+    <ul class="docs-nav__list">
+      {{- range .Pages.ByWeight }}
+      <li><a class="docs-nav__link" href="{{ .RelPermalink }}"{{ if eq $.RelPermalink .RelPermalink }} aria-current="page"{{ end }}>{{ .Title }}</a></li>
+      {{- end }}
+    </ul>
+  </div>
+  {{- end }}
+</aside>
