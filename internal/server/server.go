@@ -11,6 +11,7 @@ import (
 	"image"
 	"log/slog"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -797,6 +798,13 @@ func checkCacheDirOverlap(cacheDir, originRoot string) error {
 // resolveExisting resolves symlinks in the longest existing prefix of p, so a
 // cache directory that does not exist yet is still compared by its real location.
 func resolveExisting(p string) (string, error) {
+	return resolveHops(p, 0)
+}
+
+// maxLinkHops bounds symlink chains, so a loop is an error rather than a hang.
+const maxLinkHops = 40
+
+func resolveHops(p string, hops int) (string, error) {
 	abs, err := filepath.Abs(p)
 	if err != nil {
 		return "", err
@@ -805,6 +813,21 @@ func resolveExisting(p string) (string, error) {
 	for cur := abs; ; {
 		if resolved, err := filepath.EvalSymlinks(cur); err == nil {
 			return filepath.Join(append([]string{resolved}, reverse(rest)...)...), nil
+		}
+		// A dangling link is not resolved by EvalSymlinks. Follow its target by hand,
+		// so the check sees where a later MkdirAll would create the directory.
+		if fi, lerr := os.Lstat(cur); lerr == nil && fi.Mode()&os.ModeSymlink != 0 {
+			if hops >= maxLinkHops {
+				return "", errors.New("cache.dir: too many symbolic links")
+			}
+			target, rerr := os.Readlink(cur)
+			if rerr != nil {
+				return "", rerr
+			}
+			if !filepath.IsAbs(target) {
+				target = filepath.Join(filepath.Dir(cur), target)
+			}
+			return resolveHops(filepath.Join(append([]string{target}, reverse(rest)...)...), hops+1)
 		}
 		parent := filepath.Dir(cur)
 		if parent == cur {
