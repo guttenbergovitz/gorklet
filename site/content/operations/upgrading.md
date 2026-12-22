@@ -43,13 +43,29 @@ Changing `animation_policy` clears the cache once too. See [caching](/guide/cach
 
    ```bash
    docker run --rm -v "$PWD/gorklet.toml:/etc/gorklet/gorklet.toml:ro" \
-     ghcr.io/guttenbergovitz/gorklet:1.1.0 -config /etc/gorklet/gorklet.toml -check
+     ghcr.io/guttenbergovitz/gorklet:1.3.2 -config /etc/gorklet/gorklet.toml -check
    ```
 
    Unknown keys and out-of-range values fail here, with the key named.
 3. Try the new version on a copy of the cache directory, or on a staging instance, with your most
    common URLs.
 4. Roll out. Watch the hit ratio and the `503` rate for the first hour.
+
+## Changes that affect operations since 1.1
+
+These are the releases where what you see in production can change. Read them before you roll
+forward from 1.1.x.
+
+- **1.2.2: `-check` is read-only.** It validates the config and exits, and no longer clears the
+  cache. Run it against a live cache as often as you like.
+- **1.2.2: overlapping `cache.dir` is refused.** If `cache.dir` is the origin root, inside it, or
+  above it, startup fails with a message that names both paths. Move the cache before upgrading.
+- **1.3.0: transforms have a deadline.** `transform_deadline_secs` (default 30) bounds the work
+  once a transform holds a slot. A request that runs past it gets `504`. If your slowest legitimate
+  requests take longer than 30 seconds, raise the value before you roll out.
+- **1.3.0, library: animations have a memory cap.** `pkg/gorklet` refuses an animation whose
+  estimated memory exceeds `MaxDecodedBytes` (default 1 GiB) with `ErrTooLarge`. A zero value means
+  the default.
 
 ## Rolling back
 

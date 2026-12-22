@@ -4,6 +4,8 @@ description = "Response headers, cache reporting, diagnostic headers, status cod
 weight = 10
 +++
 
+For what to do about a particular status, see [troubleshooting](/guide/troubleshooting/). This page is the reference.
+
 ## Success
 
 A successful `GET /load` returns the image with:

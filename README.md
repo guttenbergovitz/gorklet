@@ -9,8 +9,8 @@ re-encoded version, and let the cache do the repeat work.
 - **Query-string URLs.** `/load?url=photo.jpg&w=400&f=webp`, with the same contract as
   [murklet](https://github.com/guttenbergovitz/murklet), so the two are interchangeable.
 - **Per-origin policies.** Local folders, allowlisted HTTP hosts and S3, each with its own rules.
-- **Limits that hold.** Source and output size, memory budgets, concurrency gates, and a `503` instead
-  of a queue that never drains.
+- **Limits that hold.** Source and output size, memory budgets, concurrency gates, a deadline on each
+  transform, and a `503` instead of a queue that never drains.
 - **Signed URLs, with optional expiry.**
 - **Usable as a Go package.** `pkg/gorklet` runs the pipeline without the server.
 
@@ -46,7 +46,7 @@ The short version of the reference:
 | --- | --- |
 | Endpoints | `GET /load`, `GET /healthz`, `GET /metrics`, `POST /cache/purge`, `POST /cache/cleanup` |
 | Formats out | JPEG, PNG, GIF, WebP, AVIF |
-| Formats in | JPEG, PNG, GIF, WebP (animated GIF and WebP included) |
+| Formats in | JPEG, PNG, GIF, WebP. Animations follow `animation_policy`; frame-by-frame resize is for GIF output |
 | Config | `gorklet.toml`, strict: unknown keys are errors |
 | Secrets | `GORKLET_SIGNING_SECRET`, `GORKLET_CLEANUP_TOKEN`, `AWS_*` |
 

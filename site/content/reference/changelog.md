@@ -11,6 +11,16 @@ in the repository. The releases page has the notes for each tag and the binaries
 
 | Version | Date | Headline |
 | --- | --- | --- |
+| 1.3.2 | 2026-12-22 | Doc comments on the internal packages. No behaviour change. |
+| 1.3.1 | 2026-12-22 | Internal refactor to current Go idioms. No behaviour change. |
+| 1.3.0 | 2026-12-22 | `transform_deadline_secs`: a transform past its deadline returns `504`. Library animation memory cap (`MaxDecodedBytes`). |
+| 1.2.2 | 2026-12-22 | `-check` no longer clears the cache. Startup refuses a `cache.dir` that overlaps the origin root. |
+| 1.2.1 | 2026-12-22 | Compatibility harness scores transparency. Server unchanged. |
+| 1.2.0 | 2026-12-22 | A derived output axis above `max_target_dimension` is refused with `413`. |
+| 1.1.4 | 2026-12-22 | Library: GIF header guard before any canvas. Server: decoded memory charged from the output. |
+| 1.1.3 | 2026-12-22 | Documentation site: theme icons and button styling fixed. |
+| 1.1.2 | 2026-12-22 | Documentation site uses the seder docs scheme. |
+| 1.1.1 | 2026-12-22 | Documentation site published through GitHub Pages. README rewritten. |
 | 1.1.0 | 2026-12-22 | Public `pkg/gorklet` package for library use. Additive. |
 | 1.0.0 | 2026-12-22 | First stable release. Promises the HTTP API, configuration, cache layout and CLI. |
 | 0.1.9 | 2026-12-22 | Animated GIF resize (`animation_policy = "resize"`), with a frame cap. |

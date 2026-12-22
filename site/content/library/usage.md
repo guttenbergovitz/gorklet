@@ -7,7 +7,7 @@ weight = 1
 ## Install
 
 ```bash
-go get github.com/guttenbergovitz/gorklet@v1.1.0
+go get github.com/guttenbergovitz/gorklet@v1.3.2
 ```
 
 Requires Go 1.27.5 or later. Pure Go, no cgo.
