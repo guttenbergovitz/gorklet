@@ -7,6 +7,12 @@ All notable changes to this project are documented here. The format follows
 Before 1.0.0, minor versions may change configuration and behaviour. Parity with
 murklet is the compatibility target, and every known difference is listed in PLAN.md.
 
+## [1.2.1] - 2026-12-22
+
+### Fixed
+
+- Compatibility harness: the PSNR check now scores transparency. Images that differed only in alpha previously scored as identical. Server behaviour is unchanged.
+
 ## [1.2.0] - 2026-12-22
 
 ### Changed
@@ -273,6 +279,7 @@ First release. A Go implementation of murklet's HTTP contract and cache layout.
 - Resampling is scalar Go without SIMD, so it is slower than murklet's SIMD resize.
 - Animated resize is not implemented (murklet does not implement it either; see ADR 0001).
 
+[1.2.1]: https://github.com/guttenbergovitz/gorklet/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/guttenbergovitz/gorklet/compare/v1.1.4...v1.2.0
 [1.1.4]: https://github.com/guttenbergovitz/gorklet/compare/v1.1.3...v1.1.4
 [1.1.3]: https://github.com/guttenbergovitz/gorklet/compare/v1.1.2...v1.1.3
