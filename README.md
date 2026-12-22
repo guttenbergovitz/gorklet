@@ -66,6 +66,17 @@ gorklet test-policy <suite.toml> [config]   run a policy test suite
 `explain` and `test-policy` take the same query and suite formats as murklet,
 so one suite file works against both.
 
+## Library
+
+`pkg/gorklet` transforms images in Go without the server, cache or origins:
+
+```go
+res, err := gorklet.Transform(src, "w=400&f=webp", gorklet.DefaultLimits())
+```
+
+The query syntax is the server's. Watermarks are not supported in the library. See
+[ADR 0008](docs/adr/0008-public-transform-package.md).
+
 ## Configuration
 
 `gorklet.toml`, parsed strictly: unknown keys are errors. Sections:
