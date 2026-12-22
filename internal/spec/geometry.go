@@ -10,9 +10,13 @@ import (
 type Fit string
 
 const (
-	FitFill      Fit = "fill"
-	FitContain   Fit = "contain"
-	FitCover     Fit = "cover"
+	// FitFill is the default fit, used when the request gives none.
+	FitFill Fit = "fill"
+	// FitContain fits the whole source inside the box, keeping its aspect ratio.
+	FitContain Fit = "contain"
+	// FitCover fills the box and crops the overflow, keeping the aspect ratio.
+	FitCover Fit = "cover"
+	// FitScaleDown fits like contain, but never enlarges the source.
 	FitScaleDown Fit = "scale-down"
 )
 

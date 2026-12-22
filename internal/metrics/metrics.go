@@ -32,6 +32,7 @@ type Registry struct {
 	durSumNs   atomic.Uint64
 }
 
+// New returns a registry with every counter at zero.
 func New() *Registry {
 	r := &Registry{
 		loads:      map[string]*atomic.Uint64{},
@@ -69,6 +70,7 @@ func (r *Registry) Transform(origin, format string) {
 	}
 }
 
+// CacheCleanup counts one cache cleanup run.
 func (r *Registry) CacheCleanup() { r.cleanups.Add(1) }
 
 // Backpressure counts one request shed by a gate. Unknown reasons are dropped.
@@ -77,6 +79,8 @@ func (r *Registry) Backpressure(reason string) {
 		c.Add(1)
 	}
 }
+
+// CacheError counts one cache I/O error.
 func (r *Registry) CacheError() { r.cacheErrs.Add(1) }
 
 // BeginTransform marks a transform as in flight; call the returned function when it ends.

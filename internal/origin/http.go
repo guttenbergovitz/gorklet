@@ -15,8 +15,10 @@ import (
 // Errors returned by the HTTP origin. Each maps to one HTTP status in the server.
 var (
 	ErrTooManyRedirects = errors.New("remote origin exceeded the redirect limit")
-	ErrUpstream         = errors.New("upstream origin returned an error status")
-	ErrTimeout          = errors.New("upstream origin request timed out")
+	// ErrUpstream reports an origin that answered with an error status.
+	ErrUpstream = errors.New("upstream origin returned an error status")
+	// ErrTimeout reports an origin request that exceeded its timeout.
+	ErrTimeout = errors.New("upstream origin request timed out")
 )
 
 const userAgent = "gorklet"
