@@ -62,12 +62,14 @@ type Limits struct {
 	MaxSourceDimension int   // caps each axis of the source
 	MaxPixels          int64 // caps source and output pixels
 	MaxAnimationFrames int   // caps frames of an animated GIF resized to GIF
+	MaxDecodedBytes    int64 // caps an animation's estimated memory: frames x (source + output) pixels
 }
 ```
 
-`gorklet.DefaultLimits()` returns the server's defaults. A zero value in any field is refused with
-an error, so a forgotten field cannot quietly disable a guard. Start from `DefaultLimits()` and
-lower what you need.
+`gorklet.DefaultLimits()` returns the server's defaults. A zero value in the first four fields is
+refused with an error, so a forgotten field cannot quietly disable a guard. A zero `MaxDecodedBytes`
+means the default of 1 GiB (`gorklet.DefaultMaxDecodedBytes`), so older callers keep working and the
+guard still applies. Start from `DefaultLimits()` and lower what you need.
 
 ## Errors
 

@@ -37,7 +37,13 @@ type Limits struct {
 	MaxPixels int64
 	// MaxAnimationFrames caps the frames of an animated GIF that is resized to GIF.
 	MaxAnimationFrames int
+	// MaxDecodedBytes caps the estimated memory of an animation: frames times
+	// (source + output) pixels, plus the canvas. Zero means DefaultMaxDecodedBytes.
+	MaxDecodedBytes int64
 }
+
+// DefaultMaxDecodedBytes is the server's default decoded budget (1 GiB).
+const DefaultMaxDecodedBytes = 1 << 30
 
 // DefaultLimits returns the server's default limits (see docs/configuration.md).
 func DefaultLimits() Limits {
@@ -46,6 +52,7 @@ func DefaultLimits() Limits {
 		MaxSourceDimension: 16384,
 		MaxPixels:          50_000_000,
 		MaxAnimationFrames: 100,
+		MaxDecodedBytes:    DefaultMaxDecodedBytes,
 	}
 }
 
@@ -89,6 +96,9 @@ func Transform(src []byte, query string, lim Limits) (Result, error) {
 		return Result{}, mapErr(err)
 	}
 	if s.Format == spec.GIF && transform.IsGIF(src) && transform.GIFFrameCount(src, 2) > 1 {
+		if err = checkAnimationCost(src, s, lim); err != nil {
+			return Result{}, err
+		}
 		res, err = transform.ProcessAnimatedGIF(src, s, nil, tl, lim.MaxAnimationFrames)
 	} else {
 		decoded, derr := transform.Decode(src, tl)
@@ -101,6 +111,28 @@ func Transform(src []byte, query string, lim Limits) (Result, error) {
 		return Result{}, mapErr(err)
 	}
 	return Result{Bytes: bytes.Clone(res.Bytes), Format: string(s.Format), Width: res.Width, Height: res.Height}, nil
+}
+
+// checkAnimationCost applies the server's cost model to an animation before any
+// frame is decoded: frames times (source + output) pixels, plus the canvas.
+func checkAnimationCost(src []byte, s spec.Spec, lim Limits) error {
+	dw, dh, err := transform.Dimensions(src)
+	if err != nil {
+		return mapErr(err)
+	}
+	frames := transform.GIFFrameCount(src, lim.MaxAnimationFrames)
+	srcPx := int64(dw) * int64(dh)
+	ow, oh := transform.OutputSize(dw, dh, s)
+	outPx := int64(ow) * int64(oh)
+	charge := int64(frames)*(srcPx+outPx)*2 + 3*max(srcPx, outPx)*4
+	budget := lim.MaxDecodedBytes
+	if budget == 0 {
+		budget = DefaultMaxDecodedBytes
+	}
+	if charge > budget {
+		return ErrTooLarge
+	}
+	return nil
 }
 
 func mapErr(err error) error {
