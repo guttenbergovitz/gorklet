@@ -56,14 +56,15 @@ without SIMD, so resize is the expensive step. Full numbers, method and caveats 
 
 ## What the queue timeout does not cover
 
-**`transform_queue_timeout_secs` bounds the wait for a slot. It does not bound a transform once it
-has one.** There is no run-time deadline on decoding, resizing or encoding. A large animation, or
-a huge output, can hold a transform slot for as long as it takes.
+**`transform_queue_timeout_secs` bounds the wait for a slot. `transform_deadline_secs` (default 30)
+bounds the transform once it has one.** The deadline is checked before each stage and each
+animation frame. A single decode, resize or encode already running is not interrupted, so a very
+large still can overrun by that one stage.
 
 The consequences:
 
-- A few expensive requests can take every transform slot. Everything else waits up to 10 seconds
-  and then gets `503`.
+- A few expensive requests can take every transform slot for up to the deadline. Everything else
+  waits up to 10 seconds and then gets `503`.
 - The `transform` rejections in [metrics](/operations/observability/) rise, and the cause is
   invisible unless you look at the duration histogram.
 
@@ -74,8 +75,8 @@ Mitigations available today:
 - Use presets and `presets_only` so clients cannot ask for arbitrary work.
 - Put a CDN in front, so repeat requests never reach gorklet.
 
-A run-time deadline is not implemented. It needs a decision on what to return when the deadline
-fires, and is tracked as a follow-up.
+A request that exceeds the deadline gets `504`. Interrupting a stage in progress would need
+cancellable decoders and encoders, which the current libraries do not offer.
 
 ## Defaults
 

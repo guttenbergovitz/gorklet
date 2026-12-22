@@ -55,9 +55,12 @@ type Limits struct {
 	// A request reserves 2 x width x height x 4 bytes (decoded copy and working copy).
 	MaxInFlightDecodedBytes int64 `toml:"max_in_flight_decoded_bytes"`
 	// TransformQueueTimeoutSecs bounds how long a request waits for a CPU slot
-	// (503 when it expires). It does not bound how long a transform runs once it
-	// holds a slot: there is no run-time limit. See docs/configuration.md.
+	// (503 when it expires).
 	TransformQueueTimeoutSecs int `toml:"transform_queue_timeout_secs"`
+	// TransformDeadlineSecs bounds how long one transform may run once it holds a
+	// slot (504 when it expires). It is checked between stages and frames; a single
+	// decode, resize or encode in progress is not interrupted.
+	TransformDeadlineSecs int `toml:"transform_deadline_secs"`
 	// AnimationPolicy is what happens to multi-frame GIF and animated WebP sources:
 	// "first_frame" (decode the first frame, the default), "passthrough" (serve the
 	// original bytes unchanged, as murklet does) or "resize" (gorklet only: resize
@@ -190,7 +193,7 @@ func Default() Config {
 		Limits: Limits{
 			MaxInputBytes: 50 << 20, MaxSourceDimension: 16384, MaxTargetDimension: 8192, MaxDecodedPixels: 50_000_000,
 			MaxConcurrentTransforms: 8, MaxConcurrentFetches: 32, MaxPendingTransforms: 64,
-			MaxInFlightSourceBytes: 256 << 20, MaxInFlightDecodedBytes: 1 << 30, TransformQueueTimeoutSecs: 10,
+			MaxInFlightSourceBytes: 256 << 20, MaxInFlightDecodedBytes: 1 << 30, TransformQueueTimeoutSecs: 10, TransformDeadlineSecs: 30,
 			AnimationPolicy: AnimationFirstFrame, MaxAnimationFrames: 100,
 		},
 		Origins: Origins{Local: Local{Enabled: true, Root: "./assets"}, HTTP: HTTP{TimeoutSecs: 15, ConnectTimeoutSecs: 5, MaxRedirects: 5}, S3: S3{Region: "us-east-1", TimeoutSecs: 15, ConnectTimeoutSecs: 5}},
@@ -287,6 +290,9 @@ func (c Config) Validate() error {
 	}
 	if c.Limits.TransformQueueTimeoutSecs <= 0 {
 		add("limits.transform_queue_timeout_secs must be greater than zero")
+	}
+	if c.Limits.TransformDeadlineSecs <= 0 {
+		add("limits.transform_deadline_secs must be greater than zero")
 	}
 	if p := c.Limits.AnimationPolicy; p != AnimationFirstFrame && p != AnimationPassthrough && p != AnimationResize {
 		add("limits.animation_policy must be %q, %q or %q, got %q", AnimationFirstFrame, AnimationPassthrough, AnimationResize, p)

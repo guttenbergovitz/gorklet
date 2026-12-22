@@ -58,7 +58,7 @@ Some things to know before turning it on:
 
 On synthetic full-colour content, 30 frames at 800×500 resized to 400 px took **3.6 seconds**.
 At the default cap of 100 frames, the same size is about 12 seconds per request. There is no
-run-time limit on a transform (see [capacity](/operations/capacity/)), so a large animation holds
+run-time limit beyond `transform_deadline_secs` (see [capacity](/operations/capacity/)), so a large animation holds
 a transform slot for that long.
 
 If that is too slow for your traffic, lower `max_animation_frames`, or resize animations upstream

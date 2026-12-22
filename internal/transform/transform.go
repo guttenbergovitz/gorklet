@@ -13,6 +13,7 @@ import (
 	"image/color"
 	"image/draw"
 	"image/png"
+	"time"
 
 	"github.com/disintegration/imaging"
 	"github.com/gen2brain/gav1d/avif"
@@ -25,6 +26,7 @@ import (
 var (
 	ErrUnsupportedMedia = errors.New("unsupported or corrupt source image")
 	ErrTooManyPixels    = errors.New("source has too many pixels")
+	ErrDeadline         = errors.New("transform exceeded its deadline")
 )
 
 // Limits bounds what a source may be and what a transform may produce.
@@ -35,6 +37,9 @@ type Limits struct {
 	// an axis that follows the aspect ratio. Zero means no cap. Unresized originals
 	// are not capped.
 	MaxTargetDimension int
+	// Deadline, when set, refuses any render that starts after it. Animations
+	// render once per frame, so they stop between frames. Zero means no deadline.
+	Deadline time.Time
 }
 
 // Decode reads the header first, so an oversized image is refused before its pixels
@@ -108,6 +113,9 @@ func Process(src *image.NRGBA, s spec.Spec, wm *image.NRGBA, lim Limits) (Result
 // render runs geometry, resize, pixel filters and watermark, without encoding. It
 // returns the resampling filter name used for the output.
 func render(src *image.NRGBA, s spec.Spec, wm *image.NRGBA, lim Limits) (*image.NRGBA, string, error) {
+	if !lim.Deadline.IsZero() && time.Now().After(lim.Deadline) {
+		return nil, "", ErrDeadline
+	}
 	img := rotate(src, s.Rotate)
 	img = flip(img, s.Flip)
 

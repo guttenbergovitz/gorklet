@@ -7,6 +7,18 @@ All notable changes to this project are documented here. The format follows
 Before 1.0.0, minor versions may change configuration and behaviour. Parity with
 murklet is the compatibility target, and every known difference is listed in PLAN.md.
 
+## [1.3.0] - 2026-12-22
+
+### Added
+
+- `limits.transform_deadline_secs` (default 30): a run-time deadline for each transform, checked before each stage and each animation frame. Expiry returns `504` and releases the slot. A stage already running is not interrupted.
+- Library: `Limits.MaxDecodedBytes` (default 1 GiB, zero means the default). Animations on the GIF path are priced as the server prices them and refused with `ErrTooLarge` over the budget.
+
+### Changed
+
+- Transforms that run longer than 30 s now return `504` by default. Raise `transform_deadline_secs` if your workload needs more.
+- `gorklet -check` validates through the same path as startup without touching the cache.
+
 ## [1.2.2] - 2026-12-22
 
 ### Fixed
@@ -291,6 +303,7 @@ First release. A Go implementation of murklet's HTTP contract and cache layout.
 - Resampling is scalar Go without SIMD, so it is slower than murklet's SIMD resize.
 - Animated resize is not implemented (murklet does not implement it either; see ADR 0001).
 
+[1.3.0]: https://github.com/guttenbergovitz/gorklet/compare/v1.2.2...v1.3.0
 [1.2.2]: https://github.com/guttenbergovitz/gorklet/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/guttenbergovitz/gorklet/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/guttenbergovitz/gorklet/compare/v1.1.4...v1.2.0
