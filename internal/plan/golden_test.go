@@ -2,12 +2,16 @@ package plan
 
 import (
 	"bufio"
+	"errors"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/guttenbergovitz/gorklet/internal/config"
+	"github.com/guttenbergovitz/gorklet/internal/origin"
+	"github.com/guttenbergovitz/gorklet/internal/spec"
 )
 
 // TestMurkletGolden checks that canonical forms and cache paths match rows
@@ -82,11 +86,23 @@ func runGolden(t *testing.T, file string, cfg config.Config) {
 			t.Fatal(err)
 		}
 		p, err := Resolve(cfg, q, "")
-		if decision != "ALLOWED" {
+		if strings.HasPrefix(decision, "DENIED") {
+			// The decision column carries murklet's HTTP status for the denial.
+			want, convErr := strconv.Atoi(strings.TrimSpace(strings.TrimPrefix(decision, "DENIED")))
+			if convErr != nil {
+				t.Fatalf("%s: bad denial status in %q", query, decision)
+			}
 			if err == nil {
-				t.Errorf("%s: murklet denies, gorklet allows", query)
+				t.Errorf("%s: murklet denies (%d), gorklet allows", query, want)
+				continue
+			}
+			if got := denialStatus(err); got != want {
+				t.Errorf("%s: murklet denies with %d, gorklet with %d (%v)", query, want, got, err)
 			}
 			continue
+		}
+		if decision != "ALLOWED" {
+			t.Fatalf("%s: unknown decision %q", query, decision)
 		}
 		if err != nil {
 			t.Errorf("%s: gorklet denies: %v", query, err)
@@ -106,4 +122,19 @@ func runGolden(t *testing.T, file string, cfg config.Config) {
 	if rows == 0 {
 		t.Fatal("no rows checked")
 	}
+}
+
+// denialStatus maps a gorklet refusal to the HTTP status the server returns for
+// it, using the same classes as the server's transformStatus. It returns 0 for
+// an error that no class covers.
+func denialStatus(err error) int {
+	switch {
+	case errors.Is(err, ErrForbidden), errors.Is(err, origin.ErrHostNotAllowed),
+		errors.Is(err, origin.ErrForbiddenIP), errors.Is(err, origin.ErrPathEscape),
+		errors.Is(err, origin.ErrNotRegular):
+		return 403
+	case errors.Is(err, spec.ErrInvalid), errors.Is(err, origin.ErrInvalidPath):
+		return 400
+	}
+	return 0
 }
