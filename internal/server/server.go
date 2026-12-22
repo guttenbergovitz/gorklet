@@ -365,14 +365,14 @@ func (s *Server) produce(ctx context.Context, p plan.Plan) (*rendition, error) {
 	var res2 transform.Result
 	origW, origH := dw, dh
 	if frames > 1 {
-		res2, err = transform.ProcessAnimatedGIF(raw, p.Spec, wm, limitsOf(s.cfg.Limits), s.cfg.Limits.MaxAnimationFrames)
+		res2, err = transform.ProcessAnimatedGIF(raw, p.Spec, wm, s.transformLimits(), s.cfg.Limits.MaxAnimationFrames)
 	} else {
 		var img *image.NRGBA
-		if img, err = transform.Decode(raw, limitsOf(s.cfg.Limits)); err != nil {
+		if img, err = transform.Decode(raw, s.transformLimits()); err != nil {
 			return nil, err
 		}
 		origW, origH = img.Bounds().Dx(), img.Bounds().Dy()
-		res2, err = transform.Process(img, p.Spec, wm, limitsOf(s.cfg.Limits))
+		res2, err = transform.Process(img, p.Spec, wm, s.transformLimits())
 	}
 	if err != nil {
 		return nil, err
@@ -674,7 +674,7 @@ func transformStatus(err error) int {
 		errors.Is(err, origin.ErrHostNotAllowed), errors.Is(err, origin.ErrForbiddenIP),
 		errors.Is(err, plan.ErrForbidden):
 		return http.StatusForbidden
-	case errors.Is(err, origin.ErrTimeout):
+	case errors.Is(err, origin.ErrTimeout), errors.Is(err, transform.ErrDeadline):
 		return http.StatusGatewayTimeout
 	case isBusy(err):
 		return http.StatusServiceUnavailable
@@ -765,6 +765,13 @@ func isBusy(err error) bool {
 }
 
 // limitsOf maps the configured source and output bounds onto the transform package.
+// transformLimits returns the limits for one transform, with its run-time deadline.
+func (s *Server) transformLimits() transform.Limits {
+	l := limitsOf(s.cfg.Limits)
+	l.Deadline = time.Now().Add(time.Duration(s.cfg.Limits.TransformDeadlineSecs) * time.Second)
+	return l
+}
+
 func limitsOf(l config.Limits) transform.Limits {
 	return transform.Limits{
 		MaxSourceDimension: l.MaxSourceDimension,

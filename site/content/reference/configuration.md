@@ -50,12 +50,14 @@ empty. See [ADR 0004](/reference/decisions/).
 | `max_pending_transforms` | `64` | Requests waiting for a transform slot. |
 | `max_in_flight_source_bytes` | `268435456` (256 MiB) | Raw source bytes held across requests. |
 | `max_in_flight_decoded_bytes` | `1073741824` (1 GiB) | Decoded memory across requests. A still reserves `(source + output) × 8` bytes; an animation is charged per frame. |
-| `transform_queue_timeout_secs` | `10` | Longest wait for a gate slot before `503`. Does not limit transform run time. |
+| `transform_queue_timeout_secs` | `10` | Longest wait for a gate slot before `503`. |
+| `transform_deadline_secs` | `30` | Longest run time of one transform once it holds a slot, checked between stages and frames. Exceeding it returns `504`. |
 | `animation_policy` | `"first_frame"` | `"first_frame"`, `"passthrough"` or `"resize"`. See [animations](/guide/animations/). |
 | `max_animation_frames` | `100` | Frame cap for `resize`. Valid range 2 to 1000. |
 
-A note on `transform_queue_timeout_secs`: it bounds the wait for a slot, not the work once a
-transform has one. There is no run-time limit. See [capacity](/operations/capacity/).
+A note on the two limits: `transform_queue_timeout_secs` bounds the wait for a slot, and
+`transform_deadline_secs` bounds the transform once it has one. The deadline does not interrupt a
+stage already running. See [capacity](/operations/capacity/).
 
 Cross-field rule: `max_in_flight_decoded_bytes` must be at least `8 × max_decoded_pixels`, so one
 maximal request always fits.
