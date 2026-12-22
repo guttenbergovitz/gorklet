@@ -18,7 +18,7 @@ func TestPutLeavesNoTempFileAndRoundTrips(t *testing.T) {
 	}
 	k := key(t, "a.png", 10)
 	want := []byte("payload-bytes")
-	if err := c.Put(k, want); err != nil {
+	if err = c.Put(k, want); err != nil {
 		t.Fatal(err)
 	}
 	dir := filepath.Dir(filepath.Join(root, k.SourceDigest[:2], k.SourceDigest, k.FileName()))
