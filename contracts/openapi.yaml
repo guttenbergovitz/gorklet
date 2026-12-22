@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: gorklet
-  version: 0.1.0
+  version: 1.0.0
   description: |
     HTTP contract of gorklet, the Go implementation of murklet. Behaviour,
     status codes and error texts follow murklet; see PLAN.md for measured
