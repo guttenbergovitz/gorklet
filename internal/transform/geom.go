@@ -15,6 +15,16 @@ type Plan struct {
 	OutW, OutH int
 }
 
+// OutputSize returns the pixels a source of srcW x srcH produces for s: rotation
+// first, then the fit. It is the size the encoder and the output buffers see.
+func OutputSize(srcW, srcH int, s spec.Spec) (int, int) {
+	if s.Rotate == 90 || s.Rotate == 270 {
+		srcW, srcH = srcH, srcW
+	}
+	p := PlanResize(srcW, srcH, s)
+	return p.OutW, p.OutH
+}
+
 // PlanResize ports murklet's plan_resize: how to fit a source of srcW x srcH into s.W x s.H.
 func PlanResize(srcW, srcH int, s spec.Spec) Plan {
 	switch s.Fit {
