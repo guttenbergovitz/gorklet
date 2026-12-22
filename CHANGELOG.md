@@ -7,6 +7,24 @@ All notable changes to this project are documented here. The format follows
 Before 1.0.0, minor versions may change configuration and behaviour. Parity with
 murklet is the compatibility target, and every known difference is listed in PLAN.md.
 
+## [1.0.0] - 2026-12-22
+
+First stable release. No behaviour changes since 0.1.9.
+
+### Stability promise
+
+Changes that break these after 1.0.0 need a new major version:
+
+- HTTP API: the endpoints, query parameters, headers and error statuses in `contracts/openapi.yaml` and ADR 0003.
+- Configuration: the keys, defaults and validation in `docs/configuration.md` and `internal/config`. Unknown keys stay errors (ADR 0004).
+- Cache layout and canonical keys: they match murklet's (ADR 0003, ADR 0006).
+- Command-line interface: `-config`, `-check`, `explain`, `sign`, `test-policy`.
+
+### Not promised
+
+- Go packages under `internal/`. They are not importable and may change in any release.
+- Output bytes of the lossy encoders (JPEG, AVIF) and of the animated GIF resize (`animation_policy = "resize"`, ADR 0007) between releases. Pixel quality is measured, not frozen.
+
 ## [0.1.9] - 2026-12-22
 
 ### Added
@@ -202,6 +220,7 @@ First release. A Go implementation of murklet's HTTP contract and cache layout.
 - Resampling is scalar Go without SIMD, so it is slower than murklet's SIMD resize.
 - Animated resize is not implemented (murklet does not implement it either; see ADR 0001).
 
+[1.0.0]: https://github.com/guttenbergovitz/gorklet/releases/tag/v1.0.0
 [0.1.9]: https://github.com/guttenbergovitz/gorklet/releases/tag/v0.1.9
 [0.1.8]: https://github.com/guttenbergovitz/gorklet/releases/tag/v0.1.8
 [0.1.7]: https://github.com/guttenbergovitz/gorklet/releases/tag/v0.1.7

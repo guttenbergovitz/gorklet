@@ -53,8 +53,11 @@ type Limits struct {
 	MaxInFlightSourceBytes  int64 `toml:"max_in_flight_source_bytes"`
 	// MaxInFlightDecodedBytes bounds the decoded pixel memory held across requests.
 	// A request reserves 2 x width x height x 4 bytes (decoded copy and working copy).
-	MaxInFlightDecodedBytes   int64 `toml:"max_in_flight_decoded_bytes"`
-	TransformQueueTimeoutSecs int   `toml:"transform_queue_timeout_secs"`
+	MaxInFlightDecodedBytes int64 `toml:"max_in_flight_decoded_bytes"`
+	// TransformQueueTimeoutSecs bounds how long a request waits for a CPU slot
+	// (503 when it expires). It does not bound how long a transform runs once it
+	// holds a slot: there is no run-time limit. See docs/configuration.md.
+	TransformQueueTimeoutSecs int `toml:"transform_queue_timeout_secs"`
 	// AnimationPolicy is what happens to multi-frame GIF and animated WebP sources:
 	// "first_frame" (decode the first frame, the default), "passthrough" (serve the
 	// original bytes unchanged, as murklet does) or "resize" (gorklet only: resize
@@ -63,6 +66,7 @@ type Limits struct {
 	AnimationPolicy string `toml:"animation_policy"`
 	// MaxAnimationFrames refuses an animated GIF with more frames (413). Applies
 	// to "resize" only. Decoded frame memory is charged against the decoded budget.
+	// Each frame is decoded and re-encoded, so the cost grows with frames. See docs/configuration.md.
 	MaxAnimationFrames int `toml:"max_animation_frames"`
 }
 
